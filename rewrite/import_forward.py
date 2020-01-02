@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TypedDict
 
@@ -82,6 +83,71 @@ def on_source_master(commit: CommitId) -> bool:
         capture_output=True,
     )
     return proc.returncode == 0
+
+
+def converging_commit(
+    history: list[CommitId],
+    mapping: CommitMap,
+    reachable: set[CommitId],
+) -> tuple[CommitId, CommitId] | None:
+    """Newest mirror commit that still maps to a source commit on source master.
+
+    ``history`` is newest first. The cursor is the last map line for that
+    mirror commit whose source id is reachable from source master.
+    """
+    chosen: dict[CommitId, CommitId] = {}
+    for old, new in mapping.items():
+        if new == ZERO or old not in reachable:
+            continue
+        chosen[new] = old
+    for mirror_commit in history:
+        cursor = chosen.get(mirror_commit)
+        if cursor:
+            return mirror_commit, cursor
+    return None
+
+
+def backup_name(mirror: Path, tip: CommitId) -> str:
+    """``backup.YYYY-MM-DD.hhhhhhh`` from the tip's UTC committer date."""
+    stamp = int(git(mirror, "log", "-1", "--format=%ct", tip).stdout.decode().strip())
+    date = datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y-%m-%d")
+    return f"backup.{date}.{tip[:7]}"
+
+
+def park_diverged_master(mirror: Path, head: CommitId, reset_to: CommitId) -> str:
+    """Save the diverged tip, then point master at the newest converging commit."""
+    name = backup_name(mirror, head)
+    existing = git(mirror, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}", check=False)
+    if existing.returncode == 0:
+        raise SystemExit(f"backup branch {name} already exists")
+    git(mirror, "branch", name, head)
+    checked = git(mirror, "symbolic-ref", "-q", "HEAD", check=False)
+    if checked.returncode == 0 and checked.stdout.strip() == b"refs/heads/master":
+        git(mirror, "read-tree", "--reset", "-u", reset_to)
+    git(mirror, "update-ref", "refs/heads/master", reset_to)
+    print(f"saved diverged master as {name}")
+    print(f"reset master to {reset_to}")
+    return name
+
+
+def source_master_commits() -> set[CommitId]:
+    return {line.decode("ascii") for line in source_git("rev-list", "master").splitlines()}
+
+
+def recover_divergence(mirror: Path, mapping: CommitMap, head: CommitId) -> CommitId:
+    history = [
+        line.decode("ascii")
+        for line in git(mirror, "rev-list", "--first-parent", "master").stdout.splitlines()
+    ]
+    found = converging_commit(history, mapping, source_master_commits())
+    if found is None:
+        raise SystemExit(
+            "mirror master diverges from source master and no converging commit was found"
+        )
+    reset_to, cursor = found
+    if reset_to != head:
+        park_diverged_master(mirror, head, reset_to)
+    return cursor
 
 
 def require_clean(mirror: Path) -> None:
@@ -269,6 +335,11 @@ def import_commit(engine: Engine, mirror: Path, commit: CommitId, mapping: Commi
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Import source commits newer than the mapped mirror tip.")
     parser.add_argument(
+        "--force",
+        action="store_true",
+        help="if mirror master diverges, back it up, reset to the newest converging commit, and import",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help="print each git command before it runs",
@@ -288,10 +359,12 @@ def main(argv: list[str] | None = None) -> int:
     if cursor is None:
         raise SystemExit("mirror master is not a commit in the map")
     if not on_source_master(cursor):
-        raise SystemExit(
-            f"source commit {cursor} mapped from mirror master is not on source master; "
-            "the source repository was rewritten and diverges from the mirror"
-        )
+        if not args.force:
+            raise SystemExit(
+                f"source commit {cursor} mapped from mirror master is not on source master; "
+                "the source repository was rewritten and diverges from the mirror"
+            )
+        cursor = recover_divergence(mirror, mapping, head)
     pending = source_git("rev-list", "--reverse", f"{cursor}..master").splitlines()
     if not pending:
         print("no commits to import")
