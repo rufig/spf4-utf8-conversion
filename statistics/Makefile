@@ -1,10 +1,14 @@
-
+# GNU Make configuration
 MAKEFLAGS += --no-builtin-rules
-.SUFFIXES : # delete the default suffixes .POSIX:
-.ONESHELL :
-.DELETE_ON_ERROR :
+.SUFFIXES:          # - no default suffixes
+.POSIX:             # - posix-compatible mode
+.ONESHELL:          # - not more than one shell per recipe
+.DELETE_ON_ERROR:   # - remove the target file on any error while performing a recipe
 
 .DEFAULT_GOAL := info
+
+
+# Recipes
 
 
 repo.dir ?= ../../spf/
@@ -15,7 +19,7 @@ D = $(data.dir)
 
 
 .PHONY : info
-info : ; $(info D=$(D))
+info : ; $(info info, data.dir: $(data.dir))
 
 
 $(D) : ; mkdir -p $@
