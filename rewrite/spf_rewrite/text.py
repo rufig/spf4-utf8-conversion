@@ -205,8 +205,33 @@ def _prepare_literals(path, data, charset):
     return _finish_text(path, text, from_cp1251=(charset == "cp1251"))
 
 
+# Two trailing spaces are a Markdown hard break. This is the only such case.
+ANS_RANGE_LINES = (
+    "  -2147483648 <= n <= 2147483647",
+    "  0 <= +n <= 2147483647",
+    "  0 <= u <= 4294967295",
+    "  -2^63 <= d <= 2^63 - 1",
+    "  0 <= +d <= 2^63 - 1",
+    "  0 <= ud <= 2^64 - 1",
+)
+
+
+def _markdown_ranges(path, text):
+    if path != "docs/ans.en.mdt":
+        return text
+    wanted = set(ANS_RANGE_LINES)
+    lines = []
+    for line in text.split("\n"):
+        body = line.rstrip(" \t")
+        if body in wanted:
+            line = "  - " + body
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _finish_text(path, text, from_cp1251):
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _markdown_ranges(path, text)
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"[ \t]+\Z", "", text)
     if path.endswith("docs/HACKING.txt"):

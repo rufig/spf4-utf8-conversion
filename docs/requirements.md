@@ -112,7 +112,7 @@ After the bytes are UTF-8, update the declaration that names this file's encodin
 On text blobs, after decoding:
 
 - CRLF and bare CR become LF. `enca` does not report mixed LF/CRLF, and mixed endings already break patch application on `devel/~pinka/lib/win/utf16.f`.
-- Trailing spaces and tabs on each line are removed. The forward importer needs both repositories to follow the same rule.
+- Trailing spaces and tabs on each line are removed. The forward importer needs both repositories to follow the same rule. In Markdown, two or more trailing spaces are a hard line break. The old Markdown files are under `docs/` and `tools/`, and the only such break is in `docs/ans.en.mdt`, on the six lines that give the ranges of `n`, `+n`, `u`, `d`, `+d`, and `ud`. Each of those lines is turned into a list item by prepending `  - `, and the trailing spaces are then removed.
 
 This transform is skipped for binaries. It is not done with `--replace-text` alone, because that option skips NUL-bearing files and would also skip the UTF-16 text that R2 converts.
 
