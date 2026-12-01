@@ -1,0 +1,31 @@
+"""The source clone is read-only. Every write refuses that path."""
+
+import os
+from pathlib import Path
+
+SOURCE = Path(os.environ.get("SPF_SOURCE", "/work/forth.data/repo/rufig/spf")).resolve()
+
+# /tmp is tmpfs. The rewritten mirror and the test scratch live there.
+TARGET = Path(os.environ.get("SPF_REWRITE_DEST", "/tmp/spf4-utf8"))
+TEST_DIR = Path(os.environ.get("SPF_TEST_DIR", "/tmp/spf4-utf8.test"))
+
+READ_ONLY_GIT = {
+    "cat-file", "ls-tree", "rev-list", "rev-parse", "log", "show",
+    "for-each-ref", "merge-base", "diff", "diff-tree", "status",
+    "name-rev", "config", "symbolic-ref",
+}
+
+
+def refuse_write(path):
+    target = Path(path).resolve()
+    if target == SOURCE or SOURCE in target.parents or target in SOURCE.parents:
+        raise SystemExit(f"refusing to modify the source repository {SOURCE}")
+
+
+def git_read(repo, *args):
+    if args and args[0] not in READ_ONLY_GIT:
+        raise SystemExit(f"refusing git command {args[0]!r} on a read helper")
+    repo = Path(repo).resolve()
+    if repo == SOURCE and args and args[0] not in READ_ONLY_GIT:
+        raise SystemExit(f"refusing to modify the source repository {SOURCE}")
+    return ["git", "-C", str(repo), *args]

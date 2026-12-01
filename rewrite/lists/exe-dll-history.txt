@@ -1,0 +1,10 @@
+devel/~moleg/lib/JPF375C.EXE
+devel/~yz/prog/blank/BLANK.EXE
+devel/~yz/prog/db/db.exe
+devel/~yz/prog/fres/fres.exe
+devel/~yz/prog/ged/ged.exe
+devel/~yz/prog/ripdll/ripdll.exe
+devel/~yz/prog/xmenu/xmenu.exe
+devel/~ac/lib/string/bregexp/BREGEXP.DLL
+devel/~ac/lib/win/arc/gzip/ZLIB.DLL
+devel/~day/wfl/controls/scintilla/SciLexer.dll

@@ -1,0 +1,8 @@
+devel/~yz/prog/blank/blanksrc.rar	unpack	devel/~yz/prog/blank
+devel/~yz/prog/ged/chess.rar	unpack	devel/~yz/prog/ged/example
+devel/~yz/prog/xmenu/xmenu-add.rar	unpack	devel/~yz/prog/xmenu
+devel/~moleg/samples/2007-11-30/att.zip	remove	
+devel/~ac/lib/string/spf_regexp.zip	remove	
+ac-lib3/aclib020301.rar	remove	
+ac-lib3/aclib140101.rar	remove	
+ac-lib3/aclib180101.rar	remove	

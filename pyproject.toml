@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spf4-utf8-script"
+version = "0.1.0"
+description = "Tools that rewrite rufig/spf history into a UTF-8 mirror."
+requires-python = ">=3.9"
+dependencies = [
+    "git-filter-repo==2.47.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["rewrite"]
+include = ["spf_rewrite*"]

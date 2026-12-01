@@ -1,0 +1,15 @@
+devel/~micro/SHEDULER/DISTRIB/SHEDULER	devel/~micro/sheduler/distrib/sheduler
+devel/~micro/SHEDULER/DISTRIB	devel/~micro/sheduler/distrib
+devel/~micro/SHEDULER	devel/~micro/sheduler
+devel/~pinka/samples/2004/spf/MSVCRT	devel/~pinka/samples/2004/spf/msvcrt
+devel/~mak/WIN32FOR/SRC	devel/~mak/Win32For/src
+devel/~mak/WIN32FOR	devel/~mak/Win32For
+devel/~mak/LIB/KEY	devel/~mak/lib/key
+devel/~mak/LIB	devel/~mak/lib
+devel/~micro/AUTOPUSH	devel/~micro/autopush
+devel/~micro/DELETER	devel/~micro/deleter
+devel/~micro/lib/KEY	devel/~micro/lib/key
+devel/~micro/lib/PARSER	devel/~micro/lib/parser
+devel/~micro/lib/RAS	devel/~micro/lib/ras
+devel/~micro/lib/STACK	devel/~micro/lib/stack
+devel/~nn/lib/win/Controls	devel/~nn/lib/win/controls

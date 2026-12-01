@@ -1,0 +1,380 @@
+"""Decode blobs and apply the text rules that follow the path rewrite."""
+
+import re
+import subprocess
+from datetime import datetime, timezone
+
+from .rules import Stop, is_archive
+
+ENCA_OK = {
+    "windows-1251": "cp1251",
+    "cp1251": "cp1251",
+    "koi8-r": "koi8-r",
+    "koi8-u": "koi8-r",
+    "ibm866": "cp866",
+    "cp866": "cp866",
+    "utf-8": "utf-8",
+    "us-ascii": "ascii",
+    "ascii": "ascii",
+    "7bit ascii": "ascii",
+}
+
+CHAR_PATHS = (
+    "devel/~pinka/lib/lowercase.f",
+    "lib/ext/uppercase.f",
+    "devel/~ac/lib/string/uppercase.f",
+)
+
+CONV_LINE = re.compile(br'^CREATE (WIN|KOI) C"(.*)" ",\s*$')
+CHAR_CODE = re.compile(br"\[CHAR\][ \t]+([\x80-\xff])")
+INCLUDE_S = re.compile(r'(S" )([^"]*)(" (?:INCLUDED|INCLUDE)\b)')
+INCLUDE_REQ = re.compile(r"(REQUIRE\s+\S+\s+)(\S+)")
+INCLUDE_INC = re.compile(r"(?<![\w-])(INCLUDE\s+)(\S+)")
+
+
+def _iconv(data, source):
+    proc = subprocess.run(
+        ["iconv", "-f", source, "-t", "UTF-8"],
+        input=data, capture_output=True, check=False,
+    )
+    if proc.returncode != 0:
+        raise Stop(f"iconv {source} failed")
+    return proc.stdout.decode("utf-8")
+
+
+def _codec(data, name):
+    try:
+        if name == "sjis-win":
+            return _iconv(data, "SJIS-WIN")
+        if name == "utf-16le":
+            raw = data
+            if len(raw) % 2 == 1:
+                raw += b"\x00"
+            text = raw.decode("utf-16-le")
+            if len(data) % 2 == 1 and text.endswith("\x00"):
+                text = text[:-1]
+            return text
+        if name in ("ascii", "utf-8"):
+            return data.decode("utf-8")
+        return data.decode(name)
+    except UnicodeError as exc:
+        raise Stop(f"cannot decode as {name}") from exc
+
+
+def enca_name(data):
+    proc = subprocess.run(
+        ["enca", "-L", "russian", "-m"],
+        input=data, capture_output=True, check=False,
+    )
+    if proc.returncode != 0:
+        return "unknown"
+    return proc.stdout.decode("ascii", "replace").strip().lower()
+
+
+def _is_binary_ext(path):
+    low = path.lower()
+    return low.endswith((
+        ".bin", ".ico", ".bmp", ".gif", ".jpg", ".jpeg", ".png", ".tif",
+        ".tiff", ".ttf", ".otf", ".wav", ".mp3", ".pdf", ".chm", ".doc",
+        ".obj", ".lib", ".res", ".fres", ".names", ".const", ".cur",
+        ".fon", ".sys", ".drv", ".ocx", ".cab",
+    ))
+
+
+def _is_binary_magic(data):
+    return data.startswith((
+        b"\x89PNG", b"GIF8", b"\xff\xd8\xff", b"%PDF", b"PK\x03\x04",
+        b"Rar!", b"\xd0\xcf\x11\xe0", b"MZ", b"\x7fELF", b"\x1f\x8b",
+        b"CONS\x00", b"NAME",
+    ))
+
+
+def classify_bytes(lists, path, data):
+    """Return ('binary', None) or ('text', unicode) or raise Stop."""
+    folded = path.casefold()
+    override = lists.override.get(folded)
+    if override:
+        return "text", _decode_text(path, data, override)
+    if folded in lists.binary or _is_binary_ext(path) or _is_binary_magic(data) or is_archive(path):
+        return "binary", None
+    if not data or all(b < 128 for b in data):
+        return "text", _decode_text(path, data, "ascii")
+    name = enca_name(data)
+    if name not in ENCA_OK:
+        raise Stop(f"unclassified encoding {name!r}: {path}")
+    charset = ENCA_OK[name]
+    if charset == "utf-8":
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Stop(f"enca reported utf-8 but the bytes are not utf-8: {path}")
+    elif charset == "ascii":
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            charset = "cp1251"
+    return "text", _decode_text(path, data, charset)
+
+
+def _decode_text(path, data, charset):
+    try:
+        return _prepare_literals(path, data, charset)
+    except Stop as exc:
+        raise Stop(f"{path}: {exc}") from exc
+
+
+def _table_block(name, raw, codec):
+    chars = raw.decode(codec)
+    lines = [f"CREATE {name} HERE 0 C,"]
+    for start in range(0, len(raw), 16):
+        chunk = raw[start:start + 16]
+        shown = chars[start:start + 16]
+        comment = "\\ " + "".join(ch + (" " * 7) for ch in shown)
+        data = "  " + " ".join(f"0x{byte:02X} C," for byte in chunk)
+        lines.append(comment.rstrip())
+        lines.append(data)
+    lines.append("HERE OVER 1+ - SWAP C!")
+    return "\n".join(lines)
+
+
+def _conv_tables(data):
+    pieces = []
+    changed = False
+    for line in data.splitlines():
+        match = CONV_LINE.match(line)
+        if not match:
+            pieces.append(line.decode("cp1251"))
+            continue
+        changed = True
+        name = match.group(1).decode("ascii")
+        codec = "cp1251" if name == "WIN" else "koi8-r"
+        raw = match.group(2)
+        if raw.startswith(b" "):
+            raw = raw[1:]
+        pieces.append(_table_block(name, raw, codec))
+    if not changed:
+        return None
+    return "\n".join(pieces) + ("\n" if data.endswith(b"\n") else "")
+
+
+def _char_codes(path, data):
+    if path not in CHAR_PATHS:
+        return data
+    out = []
+    for line in data.splitlines(keepends=True):
+        if line.lstrip().startswith(b"\\"):
+            out.append(line)
+            continue
+        out.append(CHAR_CODE.sub(lambda m: f"0x{m.group(1)[0]:02X}".encode("ascii"), line))
+    return b"".join(out)
+
+
+def _mime_line(line):
+    match = re.search(br'S" (.*)"', line)
+    if not match or not any(b >= 128 for b in match.group(1)):
+        return None
+    payload = match.group(1)
+    try:
+        as_koi = payload.decode("koi8-r")
+    except UnicodeDecodeError:
+        return None
+    if "koi8-r" not in as_koi or "кодиров" not in as_koi:
+        return None
+    prefix = line[:match.start(1)].decode("cp1251")
+    suffix = line[match.end(1):].decode("cp1251")
+    return prefix + as_koi + suffix
+
+
+def _prepare_literals(path, data, charset):
+    data = _char_codes(path, data)
+    base = path.rsplit("/", 1)[-1].lower()
+    if base == "conv.f" and charset == "cp1251":
+        tables = _conv_tables(data)
+        if tables is not None:
+            return _finish_text(path, tables, from_cp1251=False)
+    if base == "mime-decode.f":
+        pieces = []
+        for line in data.splitlines():
+            special = _mime_line(line)
+            pieces.append(special if special is not None else line.decode("cp1251"))
+        text = "\n".join(pieces)
+        if data.endswith(b"\n"):
+            text += "\n"
+        return _finish_text(path, text, from_cp1251=True)
+    text = _codec(data, charset)
+    return _finish_text(path, text, from_cp1251=(charset == "cp1251"))
+
+
+def _finish_text(path, text, from_cp1251):
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"[ \t]+\Z", "", text)
+    if path.endswith("docs/HACKING.txt"):
+        text = "\n".join(line for line in text.split("\n") if "./ac-lib3" not in line)
+        if text and not text.endswith("\n"):
+            text += "\n"
+    if path.lower().endswith("486asm.doc"):
+        text = text.replace("COPYASM.486", "COPYASM.txt").replace("SUPPORT.486", "SUPPORT.txt")
+    text = re.sub(r"(\.[\\/])description(?!\.txt)\b", r"\1description.txt", text)
+    text = _declarations(path, text, from_cp1251)
+    return text
+
+
+def _declarations(path, text, from_cp1251):
+    low = path.lower()
+    html = low.endswith((".htm", ".html"))
+    xmlish = low.endswith((".xml", ".xsl", ".hrc", ".hrd")) or path.endswith("tools/doc/parts/html_header_1")
+    lines = text.split("\n")
+    if html:
+        head = "\n".join(lines[:15])
+        head = re.sub(
+            r"(?i)(charset\s*=\s*[\"']?)(windows-1251|iso-8859-1|x-sjis|cp1251)",
+            r"\1UTF-8",
+            head,
+        )
+        lines[:15] = head.split("\n")
+        text = "\n".join(lines)
+        if from_cp1251 and not re.search(r"(?i)charset\s*=", text):
+            if re.search(r"(?i)<head\b", text):
+                text = re.sub(r"(?i)(<head\b[^>]*>)", r'\1<meta charset="utf-8"/>', text, count=1)
+            else:
+                early = "\n".join(text.split("\n")[:5])
+                if re.search(r"(?i)<html\b", early):
+                    text = re.sub(r"(?i)(<html\b[^>]*>)", r'\1<meta charset="utf-8"/>', text, count=1)
+    if xmlish:
+        head = "\n".join(text.split("\n")[:3])
+        new_head = re.sub(
+            r"(?i)(encoding\s*=\s*[\"'])(?:windows-1251|cp1251|iso-8859-1|x-sjis)([\"'])",
+            r"\1UTF-8\2",
+            head,
+        )
+        rest = "\n".join(text.split("\n")[3:])
+        text = new_head + ("\n" + rest if rest else "")
+    if low.endswith(".xsl"):
+        text = re.sub(
+            r"(?i)(encoding\s*=\s*[\"'])windows-1251([\"'])",
+            r"\1UTF-8\2",
+            text,
+        )
+    if _encoding_exception(path):
+        text = re.sub(r"(?i)(charset\s*=\s*[\"']?)(?:windows-1251|cp1251)", r"\1UTF-8", text)
+        text = re.sub(
+            r"(?i)(encoding\s*=\s*[\"'])(?:windows-1251|cp1251)([\"'])",
+            r"\1UTF-8\2",
+            text,
+        )
+        text = re.sub(r'(?i)S" (?:windows-1251|cp1251)"', 'S" UTF-8"', text)
+        text = re.sub(r"(?i)>windows-1251<", ">UTF-8<", text)
+    return text
+
+
+def _encoding_exception(path):
+    return (
+        path == "src/spf_xmlhelp.f"
+        or path.startswith("devel/~ygrek/doc/docbook/")
+        or path.startswith("devel/~ygrek/prog/fhlp/")
+        or path == "devel/~micro/catalog/1.f"
+    )
+
+
+def build_path_index(paths):
+    folded = {path.casefold(): path for path in paths}
+    by_base = {}
+    for path in paths:
+        by_base.setdefault(path.rsplit("/", 1)[-1].casefold(), []).append(path)
+    return folded, by_base
+
+
+def _lookup(token, index):
+    folded, by_base = index
+    raw = token.replace("\\", "/")
+    if not raw or raw.startswith(("http://", "https://")):
+        return None
+    if "/" not in raw and "\\" not in token:
+        hits = by_base.get(raw.casefold(), [])
+        if len(hits) > 1:
+            basenames = {hit.rsplit("/", 1)[-1] for hit in hits}
+            if len(basenames) == 1:
+                return None
+            raise Stop(f"bare include name would be rewritten two ways: {token}")
+        if len(hits) == 1:
+            return hits[0], False
+        return None
+    repo = "devel/" + raw if raw.split("/", 1)[0].startswith("~") else raw
+    found = folded.get(repo.casefold())
+    if found is None:
+        return None
+    return found, raw.startswith("~") or raw.split("/", 1)[0].startswith("~")
+
+
+def _spell(found, keep_tilde):
+    if keep_tilde and found.startswith("devel/"):
+        return found[len("devel/"):]
+    return found
+
+
+def rewrite_includes(text, paths, index=None):
+    index = index or build_path_index(paths)
+
+    def sub_token(token, keep_body):
+        looked = _lookup(token, index)
+        if looked is None:
+            return token.replace("\\", "/")
+        found, tilde = looked
+        spelled = _spell(found, tilde or token.replace("\\", "/").startswith("~"))
+        return spelled
+
+    def s_repl(match):
+        return match.group(1) + sub_token(match.group(2), True) + match.group(3)
+
+    def req_repl(match):
+        return match.group(1) + sub_token(match.group(2), False)
+
+    text = INCLUDE_S.sub(s_repl, text)
+    text = INCLUDE_REQ.sub(req_repl, text)
+    text = INCLUDE_INC.sub(req_repl, text)
+    return text
+
+
+def expand_rcs(text, filename, when, author, short_hash):
+    text = re.sub(r"\$Date\$", f"$Date: {when} $", text, count=1)
+    ident = f"$Id: {filename},v {short_hash} {when} {author} Exp $"
+    text = re.sub(r"\$Id\$", ident, text, count=1)
+    return text
+
+
+def author_stamp(author_date):
+    if isinstance(author_date, bytes):
+        author_date = author_date.decode("ascii")
+    stamp = int(author_date.split()[0])
+    return datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y/%m/%d %H:%M:%S")
+
+
+def decode_message(message):
+    if isinstance(message, str):
+        message = message.encode("utf-8")
+    try:
+        return message.decode("utf-8")
+    except UnicodeDecodeError:
+        try:
+            return message.decode("cp1251")
+        except UnicodeDecodeError as exc:
+            raise Stop("commit message is neither UTF-8 nor Windows-1251") from exc
+
+
+def rewrite_message(message, pairs):
+    text = decode_message(message)
+    text = text.replace("ac-lib3/", "devel/~ac/lib/")
+    basenames = {}
+    for old, new in sorted(pairs, key=lambda item: len(item[0]), reverse=True):
+        old_base = old.rsplit("/", 1)[-1]
+        new_base = new.rsplit("/", 1)[-1]
+        if old_base in basenames and basenames[old_base] != new_base:
+            raise Stop(f"commit message basename would be rewritten two ways: {old_base}")
+        basenames[old_base] = new_base
+        for variant in (old, old.replace("/", "\\")):
+            text = text.replace(variant, new)
+    for old_base, new_base in basenames.items():
+        if old_base != new_base:
+            text = re.sub(rf"(?<![\w./\\]){re.escape(old_base)}(?![\w.])", new_base, text)
+    return text.encode("utf-8")
