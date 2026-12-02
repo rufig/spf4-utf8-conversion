@@ -143,6 +143,7 @@ def check():
         "docs/HACKING.txt",
         "src/spf_module.f",
         "src/spf_xmlhelp.f",
+        "src/spf_error_decoding.f",
         "devel/~ygrek/lib/neilbawd/toolbelt.f",
         "devel/~ygrek/lib/fun/kkv.f",
     ):
@@ -189,6 +190,15 @@ def check():
         fail("src/spf_stub.f did not gain the stored spf-asm path")
     if "src/spf_xmlhelp.f" in present and b"UTF-8" not in blob("src/spf_xmlhelp.f"):
         fail("src/spf_xmlhelp.f does not name UTF-8")
+    if "src/spf_error_decoding.f" in present:
+        err = blob("src/spf_error_decoding.f")
+        if b': ERR-CATALOG-ENCODING ( -- sd ) S" utf-8" ;' not in err or b"ibm866" in err:
+            fail("spf_error_decoding.f does not name utf-8")
+        catalog_msg = git(
+            UTF8, "log", "--grep=FEA src -- auto-select error messages language", "--format=%B",
+        )
+        if b"ibm866" in catalog_msg or b'"utf-8"' not in catalog_msg:
+            fail("the error-catalog commit still names ibm866")
     if "devel/~mlg/ScatColn/ScatteredColonDef.html" in present:
         page = blob("devel/~mlg/ScatColn/ScatteredColonDef.html")
         if "ver. 1 — published".encode() not in page or "ver.2.1 — converted".encode() not in page:

@@ -295,6 +295,11 @@ def _declarations(path, text, from_cp1251):
         )
         text = re.sub(r'(?i)S" (?:windows-1251|cp1251)"', 'S" UTF-8"', text)
         text = re.sub(r"(?i)>windows-1251<", ">UTF-8<", text)
+    if path.casefold() == "src/spf_error_decoding.f":
+        text = text.replace(
+            ': ERR-CATALOG-ENCODING ( -- sd ) S" ibm866" ;',
+            ': ERR-CATALOG-ENCODING ( -- sd ) S" utf-8" ;',
+        )
     return text
 
 
@@ -422,6 +427,8 @@ def decode_message(message):
 
 def rewrite_message(message, pairs):
     text = decode_message(message)
+    if "FEA src -- auto-select error messages language" in text:
+        text = text.replace("ibm866", "utf-8")
     text = text.replace("ac-lib3/", "devel/~ac/lib/")
     basenames = {}
     for old, new in sorted(pairs, key=lambda item: len(item[0]), reverse=True):

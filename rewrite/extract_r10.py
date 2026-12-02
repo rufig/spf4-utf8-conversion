@@ -65,6 +65,7 @@ R10_PATHS = (
     r"regex:(?i)^lib/asm/486asm\.doc$",
     "glob:*.exe.manifest",
     r"regex:(?i)^src/spf_xmlhelp\.f$",
+    r"regex:(?i)^src/spf_error_decoding\.f$",
     r"regex:(?i)^devel/~ygrek/doc/docbook(/|$)",
     r"regex:(?i)^devel/~ygrek/prog/fhlp(/|$)",
     r"regex:(?i)^devel/~micro/catalog/1\.f$",
