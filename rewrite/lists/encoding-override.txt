@@ -26,3 +26,4 @@ devel/~micro/lib/literal.f	cp866
 devel/~micro/lib/_oldlib/LITERAL.F	cp866
 devel/~pinka/samples/2006/lib/parse-urn.f	cp866
 devel/~ygrek/lib/neilbawd/toolbelt.f	cp866
+devel/~mak/CFASM/CPU80486.4TH	cp866

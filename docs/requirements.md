@@ -64,12 +64,13 @@ Detection order for each blob:
      - `devel/~ygrek/prog/sci/main.f`
      - `devel/~yz/lib/bindata.f`
      - `lib/ext/uppercase.f`
-   - Forced CP866 for these paths. `devel/~ygrek/lib/neilbawd/toolbelt.f` is on this list; its high bytes are not Russian text, and a Russian guess mis-reads them:
+   - Forced CP866 for these paths. `devel/~ygrek/lib/neilbawd/toolbelt.f` is on this list; its high bytes are not Russian text, and a Russian guess mis-reads them. `devel/~mak/CFASM/CPU80486.4TH` is on this list; its CP866 box-drawing bytes are letters in KOI8-R, so `enca` reports KOI8-R:
      - `devel/~ac/lib/win/com/samples/dotnet.f`
      - `devel/~micro/lib/literal.f`
      - `devel/~micro/lib/_oldlib/LITERAL.F`
      - `devel/~pinka/samples/2006/lib/parse-urn.f`
      - `devel/~ygrek/lib/neilbawd/toolbelt.f`
+     - `devel/~mak/CFASM/CPU80486.4TH`
 3. For everything else that is text, `enca -L russian`. Convert CP1251, IBM866, and KOI8-R to UTF-8 with `enconv` or `iconv`.
 4. ASCII and UTF-8 stay in UTF-8. `devel/~ygrek/lib/linux/readline.f` is the named already-UTF-8 example. A second conversion is a defect.
 5. Byte-significant literals are rewritten to explicit bytes in their original encoding, and the rest of the file is then converted to UTF-8.
