@@ -5,6 +5,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from .roles import (
+    AuthorDate, AuthorName, BlobBytes, BlobId, BlobReader, BlobRef, Classified,
+    Entries, FoldedPath, MessageBytes, MessageText, NewPath, OrigPath,
+    ParentFiles, Rendered, RenamePath, ShortHash, Stamp,
+)
 from .rules import Lists, Stop, finish_paths, is_archive, prepare_paths
 from .text import (
     author_stamp, build_path_index, classify_bytes, expand_rcs, rewrite_includes,
@@ -12,20 +17,20 @@ from .text import (
 )
 
 class Engine:
-    def __init__(self, lists=None, read_blob=None):
+    def __init__(self, lists: Lists | None = None, read_blob: BlobReader | None = None) -> None:
         self.lists = lists or Lists()
         self.read_blob = read_blob
-        self.text_cache = {}
-        self.archive_cache = {}
+        self.text_cache: dict[tuple[str, FoldedPath], Classified] = {}
+        self.archive_cache: dict[BlobId, list[tuple[OrigPath, BlobBytes]]] = {}
 
-    def load(self, blob_id):
+    def load(self, blob_id: BlobRef) -> BlobBytes:
         if isinstance(blob_id, tuple) and blob_id[0] == "raw":
             return blob_id[1]
         if self.read_blob is None:
             raise Stop("no blob reader")
         return self.read_blob(blob_id)
 
-    def extract(self, blob_id, data):
+    def extract(self, blob_id: BlobId, data: BlobBytes) -> list[tuple[OrigPath, BlobBytes]]:
         if blob_id in self.archive_cache:
             return self.archive_cache[blob_id]
         with tempfile.TemporaryDirectory(prefix="spf-unrar-") as tmp:
@@ -48,14 +53,14 @@ class Engine:
         self.archive_cache[blob_id] = members
         return members
 
-    def body(self, path, blob_id, data):
+    def body(self, path: NewPath, blob_id: BlobRef, data: BlobBytes) -> Classified:
         key = (blob_id if isinstance(blob_id, str) else hashlib.sha1(data).hexdigest(), path.casefold())
         if key not in self.text_cache:
             kind, text = classify_bytes(self.lists, path, data)
             self.text_cache[key] = (kind, text)
         return self.text_cache[key]
 
-    def transform_tree(self, entries, when, author, parent_short, parent_files=None):
+    def transform_tree(self, entries: Entries, when: Stamp, author: AuthorName, parent_short: ShortHash, parent_files: ParentFiles | None = None) -> tuple[Rendered, list[RenamePath]]:
         """entries: path -> (blob_id, mode). Returns (path -> (bytes, mode), pairs).
 
         parent_files maps a final path to the rewritten text of the first parent.
@@ -97,9 +102,9 @@ class Engine:
         return rendered, pairs
 
 
-def tree_message(message, pairs):
+def tree_message(message: MessageText | MessageBytes, pairs: list[RenamePath]) -> MessageBytes:
     return rewrite_message(message, pairs)
 
 
-def stamp_from(author_date):
+def stamp_from(author_date: AuthorDate | bytes) -> Stamp:
     return author_stamp(author_date)

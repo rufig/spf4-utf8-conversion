@@ -4,9 +4,14 @@ import re
 import subprocess
 from datetime import datetime, timezone
 
-from .rules import Stop, is_archive
+from .roles import (
+    AuthorDate, AuthorName, BlobBytes, Charset, Classified, EncaName, FileText,
+    IncludeOperand, Lookup, MessageBytes, MessageText, NewPath, OrigPath, PathIndex,
+    RenamePath, ShortHash, SourceLine, Stamp,
+)
+from .rules import Lists, Stop, is_archive
 
-ENCA_OK = {
+ENCA_OK: dict[EncaName, Charset] = {
     "windows-1251": "cp1251",
     "cp1251": "cp1251",
     "koi8-r": "koi8-r",
@@ -19,7 +24,7 @@ ENCA_OK = {
     "7bit ascii": "ascii",
 }
 
-CHAR_PATHS = (
+CHAR_PATHS: tuple[OrigPath, ...] = (
     "devel/~pinka/lib/lowercase.f",
     "lib/ext/uppercase.f",
     "devel/~ac/lib/string/uppercase.f",
@@ -32,7 +37,7 @@ INCLUDE_REQ = re.compile(r"(REQUIRE\s+\S+\s+)(\S+)")
 INCLUDE_INC = re.compile(r"(?<![\w-])(INCLUDE\s+)(\S+)")
 
 
-def _iconv(data, source):
+def _iconv(data: BlobBytes, source: Charset) -> FileText:
     proc = subprocess.run(
         ["iconv", "-f", source, "-t", "UTF-8"],
         input=data, capture_output=True, check=False,
@@ -42,7 +47,7 @@ def _iconv(data, source):
     return proc.stdout.decode("utf-8")
 
 
-def _codec(data, name):
+def _codec(data: BlobBytes, name: Charset) -> FileText:
     try:
         if name == "sjis-win":
             return _iconv(data, "SJIS-WIN")
@@ -61,7 +66,7 @@ def _codec(data, name):
         raise Stop(f"cannot decode as {name}") from exc
 
 
-def enca_name(data):
+def enca_name(data: BlobBytes) -> EncaName:
     proc = subprocess.run(
         ["enca", "-L", "russian", "-m"],
         input=data, capture_output=True, check=False,
@@ -71,7 +76,7 @@ def enca_name(data):
     return proc.stdout.decode("ascii", "replace").strip().lower()
 
 
-def _is_binary_ext(path):
+def _is_binary_ext(path: OrigPath) -> bool:
     low = path.lower()
     return low.endswith((
         ".bin", ".ico", ".bmp", ".gif", ".jpg", ".jpeg", ".png", ".tif",
@@ -81,7 +86,7 @@ def _is_binary_ext(path):
     ))
 
 
-def _is_binary_magic(data):
+def _is_binary_magic(data: BlobBytes) -> bool:
     return data.startswith((
         b"\x89PNG", b"GIF8", b"\xff\xd8\xff", b"%PDF", b"PK\x03\x04",
         b"Rar!", b"\xd0\xcf\x11\xe0", b"MZ", b"\x7fELF", b"\x1f\x8b",
@@ -89,7 +94,7 @@ def _is_binary_magic(data):
     ))
 
 
-def classify_bytes(lists, path, data):
+def classify_bytes(lists: Lists, path: OrigPath, data: BlobBytes) -> Classified:
     """Return ('binary', None) or ('text', unicode) or raise Stop."""
     folded = path.casefold()
     override = lists.override.get(folded)
@@ -116,14 +121,14 @@ def classify_bytes(lists, path, data):
     return "text", _decode_text(path, data, charset)
 
 
-def _decode_text(path, data, charset):
+def _decode_text(path: OrigPath, data: BlobBytes, charset: Charset) -> FileText:
     try:
         return _prepare_literals(path, data, charset)
     except Stop as exc:
         raise Stop(f"{path}: {exc}") from exc
 
 
-def _table_block(name, raw, codec):
+def _table_block(name: str, raw: bytes, codec: Charset) -> FileText:
     chars = raw.decode(codec)
     lines = [f"CREATE {name} HERE 0 C,"]
     for start in range(0, len(raw), 16):
@@ -137,7 +142,7 @@ def _table_block(name, raw, codec):
     return "\n".join(lines)
 
 
-def _conv_tables(data):
+def _conv_tables(data: BlobBytes) -> FileText | None:
     pieces = []
     changed = False
     for line in data.splitlines():
@@ -157,7 +162,7 @@ def _conv_tables(data):
     return "\n".join(pieces) + ("\n" if data.endswith(b"\n") else "")
 
 
-def _char_codes(path, data):
+def _char_codes(path: OrigPath, data: BlobBytes) -> BlobBytes:
     if path not in CHAR_PATHS:
         return data
     out = []
@@ -169,7 +174,7 @@ def _char_codes(path, data):
     return b"".join(out)
 
 
-def _mime_line(line):
+def _mime_line(line: SourceLine) -> FileText | None:
     match = re.search(br'S" (.*)"', line)
     if not match or not any(b >= 128 for b in match.group(1)):
         return None
@@ -185,7 +190,7 @@ def _mime_line(line):
     return prefix + as_koi + suffix
 
 
-def _prepare_literals(path, data, charset):
+def _prepare_literals(path: OrigPath, data: BlobBytes, charset: Charset) -> FileText:
     data = _char_codes(path, data)
     base = path.rsplit("/", 1)[-1].lower()
     if base == "conv.f" and charset == "cp1251":
@@ -219,7 +224,7 @@ ANS_RANGE_LINES = (
 )
 
 
-def _markdown_ranges(path, text):
+def _markdown_ranges(path: OrigPath, text: FileText) -> FileText:
     if path != "docs/ans.en.mdt":
         return text
     wanted = set(ANS_RANGE_LINES)
@@ -232,7 +237,7 @@ def _markdown_ranges(path, text):
     return "\n".join(lines)
 
 
-def _finish_text(path, text, from_cp1251):
+def _finish_text(path: OrigPath, text: FileText, from_cp1251: bool) -> FileText:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = _markdown_ranges(path, text)
     text = re.sub(r"[ \t\f\x1a]+\n", "\n", text)
@@ -250,7 +255,7 @@ def _finish_text(path, text, from_cp1251):
     return text
 
 
-def _declarations(path, text, from_cp1251):
+def _declarations(path: OrigPath, text: FileText, from_cp1251: bool) -> FileText:
     low = path.lower()
     html = low.endswith((".htm", ".html")) or path.endswith("tools/doc/parts/html_header_1")
     xmlish = low.endswith((".xml", ".xsl", ".hrc", ".hrd"))
@@ -303,7 +308,7 @@ def _declarations(path, text, from_cp1251):
     return text
 
 
-def _encoding_exception(path):
+def _encoding_exception(path: OrigPath) -> bool:
     return (
         path == "src/spf_xmlhelp.f"
         or path.startswith("devel/~ygrek/doc/docbook/")
@@ -312,7 +317,7 @@ def _encoding_exception(path):
     )
 
 
-def build_path_index(paths):
+def build_path_index(paths: set[NewPath]) -> PathIndex:
     folded = {path.casefold(): path for path in paths}
     by_base = {}
     for path in paths:
@@ -320,14 +325,14 @@ def build_path_index(paths):
     return folded, by_base
 
 
-def _absolute_operand(token):
+def _absolute_operand(token: IncludeOperand) -> bool:
     """A Windows disk path, or a path that starts at the filesystem root."""
     if re.match(r"^[A-Za-z]:[\\/]", token):
         return True
     return token.startswith(("\\", "/"))
 
 
-def _lookup(token, index):
+def _lookup(token: IncludeOperand, index: PathIndex) -> Lookup | None:
     folded, by_base = index
     raw = token.replace("\\", "/")
     if not raw or raw.startswith(("http://", "https://")):
@@ -349,16 +354,16 @@ def _lookup(token, index):
     return found, raw.startswith("~") or raw.split("/", 1)[0].startswith("~")
 
 
-def _spell(found, keep_tilde):
+def _spell(found: NewPath, keep_tilde: bool) -> IncludeOperand:
     if keep_tilde and found.startswith("devel/"):
         return found[len("devel/"):]
     return found
 
 
-def rewrite_includes(text, paths, index=None):
+def rewrite_includes(text: FileText, paths: set[NewPath], index: PathIndex | None = None) -> FileText:
     index = index or build_path_index(paths)
 
-    def sub_token(token, keep_body):
+    def sub_token(token: IncludeOperand, keep_body: bool) -> IncludeOperand:
         if _absolute_operand(token):
             return token
         looked = _lookup(token, index)
@@ -368,10 +373,10 @@ def rewrite_includes(text, paths, index=None):
         spelled = _spell(found, tilde or token.replace("\\", "/").startswith("~"))
         return spelled
 
-    def s_repl(match):
+    def s_repl(match: re.Match[str]) -> str:
         return match.group(1) + sub_token(match.group(2), True) + match.group(3)
 
-    def req_repl(match):
+    def req_repl(match: re.Match[str]) -> str:
         return match.group(1) + sub_token(match.group(2), False)
 
     text = INCLUDE_S.sub(s_repl, text)
@@ -392,7 +397,7 @@ _RCS_EXPANDED = {
 }
 
 
-def expand_rcs(text, filename, when, author, short_hash, previous=""):
+def expand_rcs(text: FileText, filename: NewPath, when: Stamp, author: AuthorName, short_hash: ShortHash, previous: FileText = "") -> FileText:
     """Expand every bare keyword. Reuse the parent's first value when it has one."""
     fresh = {
         "Date": f"$Date: {when} $",
@@ -406,14 +411,14 @@ def expand_rcs(text, filename, when, author, short_hash, previous=""):
     return text
 
 
-def author_stamp(author_date):
+def author_stamp(author_date: AuthorDate | bytes) -> Stamp:
     if isinstance(author_date, bytes):
         author_date = author_date.decode("ascii")
     stamp = int(author_date.split()[0])
     return datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y/%m/%d %H:%M:%S")
 
 
-def decode_message(message):
+def decode_message(message: MessageText | MessageBytes) -> MessageText:
     if isinstance(message, str):
         message = message.encode("utf-8")
     try:
@@ -425,7 +430,7 @@ def decode_message(message):
             raise Stop("commit message is neither UTF-8 nor Windows-1251") from exc
 
 
-def rewrite_message(message, pairs):
+def rewrite_message(message: MessageText | MessageBytes, pairs: list[RenamePath]) -> MessageBytes:
     text = decode_message(message)
     if "FEA src -- auto-select error messages language" in text:
         text = text.replace("ibm866", "utf-8")

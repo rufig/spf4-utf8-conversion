@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
 import rewrite_history
+from spf_rewrite.roles import OrigPath
 from spf_rewrite.sourceguard import SOURCE, TEST_DIR, refuse_write
 
 fr = rewrite_history.fr
@@ -76,7 +77,7 @@ R10_PATHS = (
 )
 
 
-def _compiled_patterns():
+def _compiled_patterns() -> tuple[list[re.Pattern[bytes]], list[str]]:
     compiled = []
     globs = []
     for line in R10_PATHS:
@@ -89,7 +90,7 @@ def _compiled_patterns():
     return compiled, globs
 
 
-def path_selected(path):
+def path_selected(path: OrigPath) -> bool:
     """True when this source path is one of the R10 files."""
     compiled, globs = _compiled_patterns()
     raw = path.encode("utf-8", "surrogateescape")
@@ -99,7 +100,7 @@ def path_selected(path):
     return any(fnmatch(path, pattern) for pattern in globs)
 
 
-def extract_r10(dest=EXTRACT_ORIG):
+def extract_r10(dest: Path = EXTRACT_ORIG) -> Path:
     """Clone master and keep only commits that change an R10 file."""
     dest = Path(dest)
     refuse_write(dest)
@@ -150,7 +151,7 @@ def extract_r10(dest=EXTRACT_ORIG):
     return dest
 
 
-def main():
+def main() -> int:
     extract_r10()
     return 0
 

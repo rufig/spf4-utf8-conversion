@@ -1,19 +1,25 @@
 """Path lists and the per-tree path rewrite."""
 
+from collections.abc import Iterable
 from pathlib import Path
+
+from .roles import (
+    ArchiveAction, BlobId, Charset, Component, Entries, Finished, FoldedBase,
+    FoldedPath, ListName, NewPath, OrigPath, RenamePath, TreeItems,
+)
 
 LISTS = Path(__file__).resolve().parents[1] / "lists"
 ARCHIVE_SUFFIXES = (".rar", ".zip", ".7z", ".tar", ".gz", ".tgz", ".bz2")
-EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+EMPTY_BLOB: BlobId = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
 
 
 class Stop(Exception):
-    def __init__(self, message):
+    def __init__(self, message: str) -> None:
         super().__init__(message)
         self.message = message
 
 
-def _lines(name):
+def _lines(name: ListName) -> list[str]:
     text = (LISTS / name).read_text(encoding="utf-8")
     out = []
     for line in text.splitlines():
@@ -24,56 +30,56 @@ def _lines(name):
 
 
 class Lists:
-    def __init__(self):
-        self.remove = _lines("remove.txt")
-        self.remove_prefixes = [x for x in self.remove if x.endswith("/")]
-        self.remove_exact = [x for x in self.remove if "/" in x and not x.endswith("/")]
-        self.remove_basenames = [x for x in self.remove if "/" not in x]
-        self.exe = set(_lines("exe-dll-tip.txt") + _lines("exe-dll-history.txt"))
-        self.exe_basenames = {Path(p).name.casefold() for p in self.exe}
-        self.override = {}
+    def __init__(self) -> None:
+        self.remove: list[OrigPath] = _lines("remove.txt")
+        self.remove_prefixes: list[OrigPath] = [x for x in self.remove if x.endswith("/")]
+        self.remove_exact: list[OrigPath] = [x for x in self.remove if "/" in x and not x.endswith("/")]
+        self.remove_basenames: list[Component] = [x for x in self.remove if "/" not in x]
+        self.exe: set[OrigPath] = set(_lines("exe-dll-tip.txt") + _lines("exe-dll-history.txt"))
+        self.exe_basenames: set[FoldedBase] = {Path(p).name.casefold() for p in self.exe}
+        self.override: dict[FoldedPath, Charset] = {}
         for line in _lines("encoding-override.txt"):
             path, charset = line.split("\t")
             self.override[path.casefold()] = charset
-        self.binary = {p.casefold() for p in _lines("binary.txt")}
-        self.explicit = {}
+        self.binary: set[FoldedPath] = {p.casefold() for p in _lines("binary.txt")}
+        self.explicit: dict[OrigPath, NewPath] = {}
         for line in _lines("explicit-renames.txt"):
             old, new = line.split("\t")
             self.explicit[old] = new
-        pairs = []
+        pairs: list[RenamePath] = []
         for line in _lines("directory-renames.txt"):
             old, new = line.split("\t")
             pairs.append((old, new))
-        self.dir_renames = sorted(pairs, key=lambda pair: len(pair[0]), reverse=True)
-        self.stay = set(_lines("directory-stay.txt"))
-        self.frozen = set(_lines("frozen-names.txt"))
-        self.archives = {}
+        self.dir_renames: list[RenamePath] = sorted(pairs, key=lambda pair: len(pair[0]), reverse=True)
+        self.stay: set[Component] = set(_lines("directory-stay.txt"))
+        self.frozen: set[OrigPath] = set(_lines("frozen-names.txt"))
+        self.archives: dict[OrigPath, tuple[ArchiveAction, str]] = {}
         for line in _lines("archives.txt"):
             parts = line.split("\t")
             path, action = parts[0], parts[1]
             dest = parts[2] if len(parts) > 2 else ""
             self.archives[path] = (action, dest)
-        self.tip_archives = set()
+        self.tip_archives: set[OrigPath] = set()
 
-    def set_tip_archives(self, paths):
+    def set_tip_archives(self, paths: Iterable[OrigPath]) -> None:
         self.tip_archives = {p for p in paths if is_archive(p)}
 
 
-def is_archive(path):
+def is_archive(path: OrigPath) -> bool:
     low = path.lower()
     return low.endswith(ARCHIVE_SUFFIXES)
 
 
-def is_manifest(path):
+def is_manifest(path: OrigPath) -> bool:
     return path.lower().endswith(".exe.manifest")
 
 
-def is_exe_dll(path):
+def is_exe_dll(path: OrigPath) -> bool:
     low = path.lower()
     return (low.endswith(".exe") or low.endswith(".dll")) and not is_manifest(path)
 
 
-def _removed(lists, path):
+def _removed(lists: Lists, path: OrigPath) -> bool:
     if path in lists.remove_exact or path in lists.remove_basenames:
         return True
     for prefix in lists.remove_prefixes:
@@ -83,18 +89,18 @@ def _removed(lists, path):
     return name in lists.remove_basenames
 
 
-def _apply_prefix(path, old, new):
+def _apply_prefix(path: OrigPath, old: OrigPath, new: NewPath) -> NewPath | None:
     if path == old or path.startswith(old + "/"):
         return new + path[len(old):]
     return None
 
 
-def _all_caps_component(name):
+def _all_caps_component(name: Component) -> bool:
     letters = [c for c in name if c.isalpha()]
     return bool(letters) and all(c.isupper() for c in letters)
 
 
-def _rename_basename(lists, path, base):
+def _rename_basename(lists: Lists, path: OrigPath, base: Component) -> Component:
     if path in lists.frozen:
         return base
     if path in lists.explicit:
@@ -116,11 +122,11 @@ def _rename_basename(lists, path, base):
     return stem
 
 
-def prepare_paths(lists, entries):
+def prepare_paths(lists: Lists, entries: Entries) -> TreeItems:
     """Prefix moves, removals, and archive decisions. Unpack archives stay."""
     items = dict(entries)
 
-    def move_prefix(old, new):
+    def move_prefix(old: OrigPath, new: NewPath) -> None:
         keys = [p for p in list(items) if p == old or p.startswith(old + "/")]
         for path in keys:
             rest = path[len(old):]
@@ -153,7 +159,7 @@ def prepare_paths(lists, entries):
     return items
 
 
-def finish_paths(lists, items):
+def finish_paths(lists: Lists, items: TreeItems) -> tuple[Finished, list[RenamePath]]:
     """Directory renames and filename rules. items has no archives left."""
     renamed = {}
     for path, blob in list(items.items()):

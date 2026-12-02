@@ -2,21 +2,23 @@
 
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
+from spf_rewrite.roles import BlobBytes, BlobId, OrigPath
 from spf_rewrite.rules import EMPTY_BLOB, Lists, Stop, _removed, is_archive, is_exe_dll
 from spf_rewrite.sourceguard import SOURCE, TEST_DIR, git_read, target_maps
 from spf_rewrite.text import classify_bytes
 
 
-def git(*args):
+def git(*args: str) -> bytes:
     return subprocess.check_output(git_read(SOURCE, *args), stderr=subprocess.DEVNULL)
 
 
-def each_blob_path():
+def each_blob_path() -> Iterator[tuple[BlobId, OrigPath]]:
     text = git("log", "master", "--raw", "--no-abbrev", "--pretty=format:%H")
     seen = set()
     for line in text.splitlines():
@@ -37,7 +39,7 @@ def each_blob_path():
         yield oid, name
 
 
-def load_blobs(oids):
+def load_blobs(oids: list[BlobId]) -> dict[BlobId, BlobBytes | None]:
     order = TEST_DIR / "blob-order.txt"
     order.parent.mkdir(parents=True, exist_ok=True)
     order.write_text("".join(oid + "\n" for oid in oids), encoding="ascii")
@@ -69,7 +71,7 @@ def load_blobs(oids):
     return blobs
 
 
-def main():
+def main() -> int:
     lists = Lists()
     tip = git("ls-tree", "-r", "--name-only", "master").decode("utf-8", "surrogateescape").splitlines()
     lists.set_tip_archives(tip)

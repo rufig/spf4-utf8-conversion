@@ -9,22 +9,38 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import TypedDict
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
+from spf_rewrite.roles import (
+    AuthorDate, AuthorName, BlobBytes, BlobId, CommitId, CommitMap, Entries,
+    MessageBytes, ParentFiles, Rendered, TreeId,
+)
 from spf_rewrite.rules import Lists, Stop
 from spf_rewrite.sourceguard import SOURCE, TARGET, git_read, refuse_write, target_maps
 from spf_rewrite.transform import Engine, stamp_from, tree_message
 
-ZERO = "0" * 40
+ZERO: CommitId = "0" * 40
 
 
-def source_git(*args):
+class CommitMeta(TypedDict):
+    author: AuthorName
+    email: str
+    adate: AuthorDate
+    committer: AuthorName
+    cemail: str
+    cdate: AuthorDate
+    parents: list[CommitId]
+    message: MessageBytes
+
+
+def source_git(*args: str) -> bytes:
     return subprocess.check_output(git_read(SOURCE, *args), stderr=subprocess.DEVNULL)
 
 
-def git(repo, *args, check=True, env=None, input_bytes=None):
+def git(repo: Path, *args: str, check: bool = True, env: dict[str, str] | None = None, input_bytes: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
     refuse_write(repo)
     proc = subprocess.run(
         ["git", "-C", str(repo), *args],
@@ -35,7 +51,7 @@ def git(repo, *args, check=True, env=None, input_bytes=None):
     return proc
 
 
-def load_map(path):
+def load_map(path: Path) -> CommitMap:
     mapping = {}
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         if not line.strip():
@@ -45,7 +61,7 @@ def load_map(path):
     return mapping
 
 
-def ls_tree(repo, commit):
+def ls_tree(repo: Path, commit: CommitId) -> Entries:
     text = subprocess.check_output(["git", "-C", str(repo), "ls-tree", "-r", "-z", commit])
     entries = {}
     for row in text.split(b"\0"):
@@ -59,7 +75,7 @@ def ls_tree(repo, commit):
     return entries
 
 
-def meta(repo, commit):
+def meta(repo: Path, commit: CommitId) -> CommitMeta:
     text = source_git(
         "log", "-1", "--format=%an%n%ae%n%ad%n%cn%n%ce%n%cd%n%P%n%B",
         "--date=raw", commit,
@@ -78,7 +94,7 @@ def meta(repo, commit):
     }
 
 
-def write_tree(mirror, rendered):
+def write_tree(mirror: Path, rendered: Rendered) -> TreeId:
     index = tempfile.NamedTemporaryFile(prefix="spf-index-", delete=False)
     index.close()
     env = os.environ.copy()
@@ -93,7 +109,7 @@ def write_tree(mirror, rendered):
         Path(index.name).unlink(missing_ok=True)
 
 
-def parent_text(mirror, ancestor):
+def parent_text(mirror: Path, ancestor: CommitId | None) -> ParentFiles:
     """Rewritten text of the mirror parent, keyed by final path."""
     if not ancestor:
         return {}
@@ -114,7 +130,7 @@ def parent_text(mirror, ancestor):
     return files
 
 
-def import_commit(engine, mirror, commit, mapping):
+def import_commit(engine: Engine, mirror: Path, commit: CommitId, mapping: CommitMap) -> CommitId:
     info = meta(SOURCE, commit)
     parents = info["parents"]
     mirror_parents = []
@@ -151,7 +167,7 @@ def import_commit(engine, mirror, commit, mapping):
     return new
 
 
-def main():
+def main() -> int:
     mirror = TARGET
     map_path = Path(os.environ.get("SPF_COMMIT_MAP", target_maps(mirror) / "commit-map"))
     refuse_write(mirror)
@@ -172,7 +188,7 @@ def main():
     lists.set_tip_archives(tip)
     cache = {}
 
-    def read_blob(oid):
+    def read_blob(oid: BlobId) -> BlobBytes:
         if oid not in cache:
             cache[oid] = subprocess.check_output(["git", "-C", str(SOURCE), "cat-file", "-p", oid])
         return cache[oid]

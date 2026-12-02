@@ -14,6 +14,7 @@ import sys
 import urllib.request
 import zipfile
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
@@ -23,7 +24,7 @@ FILTER_REPO_VERSION = "2.47.0"
 LOCAL_FILTER_REPO = ROOT / "rewrite" / "third_party" / "git_filter_repo.py"
 
 
-def download_filter_repo(dest):
+def download_filter_repo(dest: Path) -> None:
     meta_url = f"https://pypi.org/pypi/git-filter-repo/{FILTER_REPO_VERSION}/json"
     with urllib.request.urlopen(meta_url, timeout=60) as response:
         meta = json.load(response)
@@ -40,7 +41,7 @@ def download_filter_repo(dest):
     temporary.replace(dest)
 
 
-def load_git_filter_repo():
+def load_git_filter_repo() -> Any:
     try:
         import git_filter_repo
         return git_filter_repo
@@ -55,14 +56,18 @@ def load_git_filter_repo():
 
 fr = load_git_filter_repo()
 
+from spf_rewrite.roles import (
+    BlobBytes, BlobId, CommitId, ContentId, DropMap, DropTarget, Entries, MapText,
+    Mark, ParentFiles, Rendered, ShortHash, TreeMeta,
+)
 from spf_rewrite.rules import Lists, Stop
 from spf_rewrite.sourceguard import SOURCE, TARGET, TEST_DIR, refuse_write, target_maps
 from spf_rewrite.transform import Engine, stamp_from, tree_message
 
-ZERO = "0" * 40
+ZERO: CommitId = "0" * 40
 
 
-def git(repo, *args, check=True):
+def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[bytes]:
     refuse_write(repo)
     proc = subprocess.run(["git", "-C", str(repo), *args], check=False, capture_output=True)
     if check and proc.returncode != 0:
@@ -70,7 +75,7 @@ def git(repo, *args, check=True):
     return proc
 
 
-def absolute_git_dir(path):
+def absolute_git_dir(path: Path) -> Path:
     proc = subprocess.run(
         ["git", "-C", str(path), "rev-parse", "--absolute-git-dir"],
         check=True, capture_output=True, text=True,
@@ -78,7 +83,7 @@ def absolute_git_dir(path):
     return Path(proc.stdout.strip()).resolve()
 
 
-def clone_for_rewrite(dest):
+def clone_for_rewrite(dest: Path) -> None:
     refuse_write(dest)
     if dest.exists():
         raise SystemExit(f"refusing to reuse {dest}; remove it and run again")
@@ -100,7 +105,7 @@ def clone_for_rewrite(dest):
             git(dest, "update-ref", "-d", ref.decode())
 
 
-def ls_tree(repo, commit):
+def ls_tree(repo: Path, commit: CommitId) -> Entries:
     text = subprocess.check_output(["git", "-C", str(repo), "ls-tree", "-r", "-z", commit])
     entries = {}
     for row in text.split(b"\0"):
@@ -114,11 +119,11 @@ def ls_tree(repo, commit):
     return entries
 
 
-def content_id(data):
+def content_id(data: BlobBytes) -> ContentId:
     return hashlib.sha1(data).hexdigest()
 
 
-def _text_map(rendered):
+def _text_map(rendered: Rendered) -> ParentFiles:
     """Rewritten text of one commit, for RCS values reused by its children."""
     files = {}
     for path, (data, mode) in rendered.items():
@@ -131,7 +136,7 @@ def _text_map(rendered):
     return files
 
 
-def load_meta(path):
+def load_meta(path: Path) -> TreeMeta:
     if not path.exists():
         return {}
     meta = {}
@@ -141,12 +146,12 @@ def load_meta(path):
     return meta
 
 
-def save_meta(path, meta):
+def save_meta(path: Path, meta: TreeMeta) -> None:
     lines = [f"{mode} {sha} {name}" for name, (mode, sha) in sorted(meta.items())]
     path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
 
 
-def resolve_drop(old, drops):
+def resolve_drop(old: CommitId, drops: DropMap) -> DropTarget:
     seen = set()
     while old in drops and old not in seen:
         seen.add(old)
@@ -154,7 +159,7 @@ def resolve_drop(old, drops):
     return old
 
 
-def rewrite_map(text, drops):
+def rewrite_map(text: MapText, drops: DropMap) -> MapText:
     mapping = {}
     order = []
     for line in text.splitlines():
@@ -166,7 +171,7 @@ def rewrite_map(text, drops):
         mapping[old] = new
         order.append(old)
 
-    def kept(old, seen=None):
+    def kept(old: CommitId, seen: set[CommitId] | None = None) -> CommitId:
         seen = seen or set()
         if old in seen:
             return ZERO
@@ -184,7 +189,7 @@ def rewrite_map(text, drops):
     return "\n".join(lines) + "\n"
 
 
-def main():
+def main() -> None:
     dest = TARGET
     clone_for_rewrite(dest)
     lists = Lists()
@@ -194,7 +199,7 @@ def main():
     lists.set_tip_archives(tip)
     blob_cache = {}
 
-    def read_blob(oid):
+    def read_blob(oid: BlobId) -> BlobBytes:
         if oid not in blob_cache:
             blob_cache[oid] = subprocess.check_output(["git", "-C", str(dest), "cat-file", "-p", oid])
         return blob_cache[oid]
@@ -210,7 +215,7 @@ def main():
     holder = {}
     texts = {}
 
-    def ancestor_of(metadata):
+    def ancestor_of(metadata: dict[str, Any]) -> tuple[DropTarget | None, int]:
         parents = metadata.get("orig_parents") or []
         if not parents:
             return None, 0
@@ -225,7 +230,7 @@ def main():
             parent = parent.decode("ascii")
         return resolve_drop(parent, drops), len(parents)
 
-    def parent_short(ancestor):
+    def parent_short(ancestor: DropTarget | None) -> ShortHash:
         if ancestor is None:
             return "after-0000000"
         renamed = holder["filter"]._get_rename(ancestor.encode("ascii"))
@@ -233,7 +238,7 @@ def main():
             return "after-0000000"
         return "after-" + renamed[:7].decode("ascii")
 
-    def mark_for(data):
+    def mark_for(data: BlobBytes) -> Mark:
         sha = content_id(data)
         if sha not in marks:
             blob = fr.Blob(data)
@@ -241,7 +246,7 @@ def main():
             marks[sha] = blob.id
         return marks[sha]
 
-    def callback(commit, metadata):
+    def callback(commit: Any, metadata: dict[str, Any]) -> None:
         old = commit.original_id.decode("ascii")
         if isinstance(commit.old_id, int):
             hash_by_mark[commit.old_id] = old

@@ -10,7 +10,7 @@ TARGET = Path(os.environ.get("SPF_REWRITE_DEST", "/tmp/spf4-utf8"))
 TEST_DIR = Path(os.environ.get("SPF_TEST_DIR", "/tmp/spf4-utf8.test"))
 
 
-def target_maps(dest=None):
+def target_maps(dest: Path | str | None = None) -> Path:
     """Commit maps for one rewritten clone, in a sibling directory."""
     root = Path(dest) if dest is not None else TARGET
     return Path(str(root) + ".maps")
@@ -22,13 +22,13 @@ READ_ONLY_GIT = {
 }
 
 
-def refuse_write(path):
+def refuse_write(path: Path | str) -> None:
     target = Path(path).resolve()
     if target == SOURCE or SOURCE in target.parents or target in SOURCE.parents:
         raise SystemExit(f"refusing to modify the source repository {SOURCE}")
 
 
-def git_read(repo, *args):
+def git_read(repo: Path, *args: str) -> list[str]:
     if args and args[0] not in READ_ONLY_GIT:
         raise SystemExit(f"refusing git command {args[0]!r} on a read helper")
     repo = Path(repo).resolve()

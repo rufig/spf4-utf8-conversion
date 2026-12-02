@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
+from spf_rewrite.roles import BlobBytes, BlobId, CommitId, CommitMap, OrigPath
 from spf_rewrite.rules import Lists, Stop
 from spf_rewrite.sourceguard import SOURCE, TARGET, git_read, refuse_write, target_maps
 from spf_rewrite.transform import Engine
@@ -15,16 +16,16 @@ MIRROR = TARGET
 MAP = target_maps() / "commit-map"
 
 
-def git(repo, *args):
+def git(repo: Path, *args: str) -> bytes:
     return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.DEVNULL)
 
 
-def fail(message):
+def fail(message: str) -> bool:
     print("FAIL", message)
     return False
 
 
-def load_map():
+def load_map() -> CommitMap:
     mapping = {}
     for line in MAP.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -33,19 +34,19 @@ def load_map():
     return mapping
 
 
-def blob_at(repo, commit, path):
+def blob_at(repo: Path, commit: CommitId, path: OrigPath) -> BlobBytes | None:
     try:
         return git(repo, "cat-file", "-p", f"{commit}:{path}")
     except subprocess.CalledProcessError:
         return None
 
 
-def tip_names(repo, commit):
+def tip_names(repo: Path, commit: CommitId) -> set[OrigPath]:
     text = git(repo, "ls-tree", "-r", "--name-only", commit).decode("utf-8", "surrogateescape")
     return set(text.splitlines())
 
 
-def check_mirror():
+def check_mirror() -> bool:
     refuse_write(MIRROR)
     if not MIRROR.exists() or not MAP.exists():
         print("SKIP mirror: rewritten clone is not present")
@@ -55,7 +56,7 @@ def check_mirror():
     tip = git(MIRROR, "rev-parse", "master").decode().strip()
     names = tip_names(MIRROR, tip)
 
-    def mapped(old):
+    def mapped(old: CommitId) -> CommitId | None:
         new = mapping.get(old)
         if not new or set(new) == {"0"}:
             ok_box.append(fail(f"no mirror commit for {old}"))
@@ -162,7 +163,7 @@ def check_mirror():
     return ok
 
 
-def check_samples():
+def check_samples() -> bool:
     """Transform the source tip in memory and check the same content rules."""
     lists = Lists()
     raw = git(SOURCE, "ls-tree", "-r", "-z", "master")
@@ -178,7 +179,7 @@ def check_samples():
     lists.set_tip_archives(entries)
     cache = {}
 
-    def read_blob(oid):
+    def read_blob(oid: BlobId) -> BlobBytes:
         if oid not in cache:
             cache[oid] = subprocess.check_output(git_read(SOURCE, "cat-file", "-p", oid))
         return cache[oid]
@@ -210,7 +211,7 @@ def check_samples():
     return ok
 
 
-def main():
+def main() -> int:
     samples = check_samples()
     mirror = check_mirror()
     return 0 if samples and mirror else 1

@@ -23,22 +23,23 @@ os.environ["SPF_TEST_DIR"] = os.environ.get("SPF_EXTRACT_TEST", "/tmp/spf4-extra
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
+from spf_rewrite.roles import BlobBytes, CommitId, CommitMap, OrigPath
 from spf_rewrite.sourceguard import target_maps
 from spf_rewrite.text import _is_binary_ext, _is_binary_magic
 
 MAP = target_maps(UTF8) / "commit-map"
-ZERO = "0" * 40
+ZERO: CommitId = "0" * 40
 
 
-def git(repo, *args):
+def git(repo: Path, *args: str) -> bytes:
     return subprocess.check_output(["git", "-C", str(repo), *args])
 
 
-def orig_head():
+def orig_head() -> CommitId:
     return git(ORIG, "rev-parse", "master").decode().strip()
 
 
-def convert(force=False):
+def convert(force: bool = False) -> None:
     if UTF8.exists():
         if not force:
             raise SystemExit(f"{UTF8} already exists; pass --force to convert again")
@@ -51,7 +52,7 @@ def convert(force=False):
         raise SystemExit("the extraction repository was modified")
 
 
-def load_map():
+def load_map() -> CommitMap:
     mapping = {}
     for line in MAP.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -60,16 +61,16 @@ def load_map():
     return mapping
 
 
-def tip_names():
+def tip_names() -> list[OrigPath]:
     text = git(UTF8, "ls-tree", "-r", "--name-only", "master").decode("utf-8", "surrogateescape")
     return text.splitlines()
 
 
-def blob(path):
+def blob(path: OrigPath) -> BlobBytes:
     return git(UTF8, "cat-file", "-p", f"master:{path}")
 
 
-def _rcs_values(data):
+def _rcs_values(data: BlobBytes) -> list[str]:
     text = data.decode("utf-8")
     found = []
     for name in ("Date", "Revision", "Id"):
@@ -77,10 +78,10 @@ def _rcs_values(data):
     return found
 
 
-def check():
-    problems = []
+def check() -> list[str]:
+    problems: list[str] = []
 
-    def fail(message):
+    def fail(message: str) -> None:
         problems.append(message)
 
     if not UTF8.exists():
@@ -258,7 +259,7 @@ def check():
     return problems
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Convert the R10 extraction and check the result.")
     parser.add_argument(
         "--force",
