@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
 from spf_rewrite.rules import Lists, Stop
-from spf_rewrite.sourceguard import SOURCE, TARGET, git_read, refuse_write
+from spf_rewrite.sourceguard import SOURCE, TARGET, git_read, refuse_write, target_maps
 from spf_rewrite.transform import Engine, stamp_from, tree_message
 
 ZERO = "0" * 40
@@ -131,7 +131,7 @@ def import_commit(engine, mirror, commit, mapping):
 
 def main():
     mirror = TARGET
-    map_path = Path(os.environ.get("SPF_COMMIT_MAP", ROOT / "rewrite" / "maps" / "commit-map"))
+    map_path = Path(os.environ.get("SPF_COMMIT_MAP", target_maps(mirror) / "commit-map"))
     refuse_write(mirror)
     if not mirror.exists() or not map_path.exists():
         raise SystemExit("the rewritten clone and commit map are required")
@@ -163,7 +163,7 @@ def main():
         try:
             new = import_commit(engine, mirror, commit, mapping)
         except Stop as exc:
-            (ROOT / "rewrite" / "maps" / "import-stop.txt").write_text(f"{commit} {exc}\n", encoding="utf-8")
+            (target_maps(mirror) / "import-stop.txt").write_text(f"{commit} {exc}\n", encoding="utf-8")
             raise SystemExit(f"stopped at {commit}: {exc}") from exc
         git(mirror, "update-ref", "refs/heads/master", new)
         done += 1

@@ -19,9 +19,10 @@ os.environ["SPF_TEST_DIR"] = os.environ.get("SPF_EXTRACT_TEST", "/tmp/spf4-extra
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
+from spf_rewrite.sourceguard import target_maps
 from spf_rewrite.text import _is_binary_ext, _is_binary_magic
 
-MAP = ROOT / "rewrite" / "maps" / "commit-map"
+MAP = target_maps(UTF8) / "commit-map"
 ZERO = "0" * 40
 
 

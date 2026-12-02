@@ -9,6 +9,12 @@ SOURCE = Path(os.environ.get("SPF_SOURCE", "/work/forth.data/repo/rufig/spf")).r
 TARGET = Path(os.environ.get("SPF_REWRITE_DEST", "/tmp/spf4-utf8"))
 TEST_DIR = Path(os.environ.get("SPF_TEST_DIR", "/tmp/spf4-utf8.test"))
 
+
+def target_maps(dest=None):
+    """Commit maps for one rewritten clone, in a sibling directory."""
+    root = Path(dest) if dest is not None else TARGET
+    return Path(str(root) + ".maps")
+
 READ_ONLY_GIT = {
     "cat-file", "ls-tree", "rev-list", "rev-parse", "log", "show",
     "for-each-ref", "merge-base", "diff", "diff-tree", "status",

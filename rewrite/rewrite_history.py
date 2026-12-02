@@ -56,7 +56,7 @@ def load_git_filter_repo():
 fr = load_git_filter_repo()
 
 from spf_rewrite.rules import Lists, Stop
-from spf_rewrite.sourceguard import SOURCE, TARGET, TEST_DIR, refuse_write
+from spf_rewrite.sourceguard import SOURCE, TARGET, TEST_DIR, refuse_write, target_maps
 from spf_rewrite.transform import Engine, stamp_from, tree_message
 
 ZERO = "0" * 40
@@ -148,6 +148,8 @@ def rewrite_map(text, drops):
         if not line.strip():
             continue
         old, new = line.split()
+        if len(old) != 40 or len(new) != 40:
+            continue
         mapping[old] = new
         order.append(old)
 
@@ -185,7 +187,7 @@ def main():
         return blob_cache[oid]
 
     engine = Engine(lists, read_blob=read_blob)
-    maps = ROOT / "rewrite" / "maps"
+    maps = target_maps(dest)
     trees = TEST_DIR / "trees"
     maps.mkdir(parents=True, exist_ok=True)
     trees.mkdir(parents=True, exist_ok=True)

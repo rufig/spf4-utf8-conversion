@@ -62,21 +62,21 @@ An archive at the tip with no line stops. An archive absent from the tip with no
 
 ## Classify, then rewrite
 
-`classify_blobs.py` walks every unique blob on `master` from `git log --raw`. It skips an empty blob, a removal-list path, an executable, and an archive, and classifies the rest with the same function the transform uses. It writes `rewrite/maps/classify-stops.txt`. The history rewrite starts after that report is empty, or after each remaining line is an accepted stop. The classifier does not guess a charset.
+`classify_blobs.py` walks every unique blob on `master` from `git log --raw`. It skips an empty blob, a removal-list path, an executable, and an archive, and classifies the rest with the same function the transform uses. It writes `classify-stops.txt` in the directory beside the target, `{target}.maps`. The history rewrite starts after that report is empty, or after each remaining line is an accepted stop. The classifier does not guess a charset.
 
 `rewrite_history.py` then:
 
 1. Clones the source with `git clone --no-local` into the target directory. The default is `/tmp/spf4-utf8` (`SPF_REWRITE_DEST`). An existing target is refused. The clone's git directory must be neither this repository nor the source repository.
 2. Deletes branches other than `master`, and tags whose commits are not ancestors of `master`.
 3. Runs `git-filter-repo` with `--source` and `--target` both set to that clone, plus `--force`, `--quiet`, `--prune-empty=always`, and `--preserve-commit-hashes`. Passing both directories keeps the write on the clone.
-4. On success, copies `.git/filter-repo/commit-map` to `rewrite/maps/commit-map` and applies the drop rewrite. Each line is `source-id mirror-id`.
+4. On success, copies `.git/filter-repo/commit-map` to `{target}.maps/commit-map` and applies the drop rewrite. Each line is `source-id mirror-id`. The default target `/tmp/spf4-utf8` therefore keeps its map in `/tmp/spf4-utf8.maps`.
 5. On a stop, exits non-zero. The partial clone is not the mirror.
 
 Per-commit tree files and the classifier's blob list go to `/tmp/spf4-utf8.test` (`SPF_TEST_DIR`).
 
 ## Checks
 
-`check_fixtures.py` reads the source repository and, when the clone and `rewrite/maps/commit-map` exist, the rewritten clone. It looks up source commits through the map. It also transforms the source tip in memory and checks that tree. A missing mirror is a failure. A check that depends on a blob the classifier has not accepted is skipped with a named reason, and the exit status stays non-zero until that reason is gone.
+`check_fixtures.py` reads the source repository and, when the clone and `{target}.maps/commit-map` exist, the rewritten clone. It looks up source commits through the map. It also transforms the source tip in memory and checks that tree. A missing mirror is a failure. A check that depends on a blob the classifier has not accepted is skipped with a named reason, and the exit status stays non-zero until that reason is gone.
 
 ## Forward import
 

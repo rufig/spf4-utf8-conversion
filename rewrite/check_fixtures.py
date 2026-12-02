@@ -8,11 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
 from spf_rewrite.rules import Lists, Stop
-from spf_rewrite.sourceguard import SOURCE, TARGET, git_read, refuse_write
+from spf_rewrite.sourceguard import SOURCE, TARGET, git_read, refuse_write, target_maps
 from spf_rewrite.transform import Engine
 
 MIRROR = TARGET
-MAP = ROOT / "rewrite" / "maps" / "commit-map"
+MAP = target_maps() / "commit-map"
 
 
 def git(repo, *args):

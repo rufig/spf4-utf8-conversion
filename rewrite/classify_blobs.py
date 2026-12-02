@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
 from spf_rewrite.rules import EMPTY_BLOB, Lists, Stop, _removed, is_archive, is_exe_dll
-from spf_rewrite.sourceguard import SOURCE, TEST_DIR, git_read
+from spf_rewrite.sourceguard import SOURCE, TEST_DIR, git_read, target_maps
 from spf_rewrite.text import classify_bytes
 
 
@@ -95,7 +95,7 @@ def main():
             stops.append(f"{oid} {path}: {exc}")
         if checked % 2000 == 0:
             print(f"classified {checked} stops {len(stops)}", flush=True)
-    report_dir = ROOT / "rewrite" / "maps"
+    report_dir = target_maps()
     report_dir.mkdir(parents=True, exist_ok=True)
     out = report_dir / "classify-stops.txt"
     out.write_text("\n".join(stops) + ("\n" if stops else ""), encoding="utf-8")
