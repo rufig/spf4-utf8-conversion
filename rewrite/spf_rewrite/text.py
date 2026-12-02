@@ -315,6 +315,13 @@ def build_path_index(paths):
     return folded, by_base
 
 
+def _absolute_operand(token):
+    """A Windows disk path, or a path that starts at the filesystem root."""
+    if re.match(r"^[A-Za-z]:[\\/]", token):
+        return True
+    return token.startswith(("\\", "/"))
+
+
 def _lookup(token, index):
     folded, by_base = index
     raw = token.replace("\\", "/")
@@ -347,6 +354,8 @@ def rewrite_includes(text, paths, index=None):
     index = index or build_path_index(paths)
 
     def sub_token(token, keep_body):
+        if _absolute_operand(token):
+            return token
         looked = _lookup(token, index)
         if looked is None:
             return token.replace("\\", "/")

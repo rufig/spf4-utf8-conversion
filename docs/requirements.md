@@ -194,11 +194,11 @@ On `master`, lowercasing extensions and all-caps basenames does not make two pat
 - `INCLUDE <path>`
 - `S" <path>" INCLUDED` and `S" <path>" INCLUDE`, where `S"` is followed by exactly one space, the classic Forth string literal
 
-In those operands, including when the line is commented out, every `\` becomes `/`. `S" src\win\spf_win_io.f" INCLUDED` becomes `S" src/win/spf_win_io.f" INCLUDED`. The space after `S"` stays that one space.
+In those operands, including when the line is commented out, every `\` in a relative path becomes `/`. An absolute path keeps the separators it was written with. A path is absolute when it names a Windows disk, as in `c:\tmp3\...` and `C:\Users\ac\...`, or when it begins with `\` or `/`. `S" src\win\spf_win_io.f" INCLUDED` becomes `S" src/win/spf_win_io.f" INCLUDED`. The space after `S"` stays that one space.
 
 When the operand matches exactly one path in that commit, it is rewritten to that file's final spelling. Matching ignores letter case, applies the `devel/` prefix, and treats `\` as `/`. The written operand keeps a leading `~` when it had one, so `devel/` is not inserted into the source. `devel/~ac/lib/STR2.F` is stored as `devel/~ac/lib/str2.f`, so `~ac/lib/str2.f` already matches and stays. `S" lib\EXT\SPF-ASM.F" INCLUDED` becomes `S" lib/ext/spf-asm.f" INCLUDED`.
 
-A bare name is rewritten only when exactly one path in that commit has that basename. Some basenames occur in more than one directory, so a bare name that matches several paths stops the run. An operand that matches no file keeps its directory and basename letters; its backslashes still become slashes. A token that is not one of these operands is left as written (`KERNEL32.DLL`, `1.E`, `D.R`). Mentions of a file this rewrite removes are left as written.
+A bare name is rewritten only when exactly one path in that commit has that basename. Some basenames occur in more than one directory, so a bare name that matches several paths stops the run. An operand that matches no file keeps its directory and basename letters. The backslashes of a relative operand still become slashes. An absolute operand keeps the separators it was written with. A token that is not one of these operands is left as written (`KERNEL32.DLL`, `1.E`, `D.R`). Mentions of a file this rewrite removes are left as written.
 
 ### Explicit renames
 
