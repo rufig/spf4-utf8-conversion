@@ -95,6 +95,9 @@ class Engine:
             if "INCLUDE" in text or "REQUIRE" in text or 'S" ' in text:
                 text = rewrite_includes(text, paths, index)
             if "$Date$" in text or "$Revision$" in text or "$Id$" in text:
+                # Parent text is keyed by the stored path. A rename finds none
+                # at the new path, so each bare keyword is expanded fresh and
+                # $Id$ names the new path. An already expanded keyword stays.
                 text = expand_rcs(
                     text, path, when, author, parent_short, parent_files.get(path, ""),
                 )

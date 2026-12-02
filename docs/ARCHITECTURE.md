@@ -27,7 +27,7 @@ rewrite/
 
 The path stage runs first, on the whole tree: prefix moves, removals, archive unpack, directory and file renames, then a stop when two files would land on one path. Content runs on each surviving file. Decoding is cached by source blob id and path, and the cache stores the text before include operands and RCS keywords are expanded. Those two edits depend on the commit, so the same source blob can expand differently in two commits. Include lookup uses one path index built for that tree.
 
-Symlinks are copied unchanged. A binary classification is copied unchanged. Text is decoded, then declarations and line endings are applied, then include operands, then every bare `$Date$`, `$Revision$`, and `$Id$`. A keyword whose rewritten parent already has an expansion reuses that parent's first value.
+Symlinks are copied unchanged. A binary classification is copied unchanged. Text is decoded, then declarations and line endings are applied, then include operands, then every bare `$Date$`, `$Revision$`, and `$Id$`. A keyword whose rewritten parent already has an expansion reuses that parent's first value. The parent text is keyed by the stored path. A rename finds none at the new path, so each bare keyword is expanded fresh and `$Id$` names the new path. An already expanded keyword stays.
 
 The commit message is decoded in the same call's follow-up, then the rename pairs from that tree are applied to it. Author name, author email, author date, and committer date are left as they arrived.
 
