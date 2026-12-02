@@ -70,6 +70,7 @@ R10_PATHS = (
     r"regex:(?i)^devel/~ygrek/doc/docbook(/|$)",
     r"regex:(?i)^devel/~ygrek/prog/fhlp(/|$)",
     r"regex:(?i)^devel/~micro/catalog/1\.f$",
+    r"regex:(?i)^tools/doc/parts/html_header_1$",
     r"regex:(?i)^devel/~ygrek/lib/neilbawd/toolbelt\.f$",
     r"regex:(?i)^devel/~ygrek/lib/fun/kkv\.f$",
 )

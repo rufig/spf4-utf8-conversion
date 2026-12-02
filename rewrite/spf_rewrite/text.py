@@ -252,8 +252,8 @@ def _finish_text(path, text, from_cp1251):
 
 def _declarations(path, text, from_cp1251):
     low = path.lower()
-    html = low.endswith((".htm", ".html"))
-    xmlish = low.endswith((".xml", ".xsl", ".hrc", ".hrd")) or path.endswith("tools/doc/parts/html_header_1")
+    html = low.endswith((".htm", ".html")) or path.endswith("tools/doc/parts/html_header_1")
+    xmlish = low.endswith((".xml", ".xsl", ".hrc", ".hrd"))
     lines = text.split("\n")
     if html:
         head = "\n".join(lines[:15])

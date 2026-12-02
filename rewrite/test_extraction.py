@@ -144,6 +144,7 @@ def check():
         "docs/HACKING.txt",
         "src/spf_module.f",
         "src/spf_xmlhelp.f",
+        "tools/doc/parts/html_header_1",
         "src/spf_error_decoding.f",
         "devel/~ygrek/lib/neilbawd/toolbelt.f",
         "devel/~ygrek/lib/fun/kkv.f",
@@ -195,6 +196,10 @@ def check():
         fail("src/spf_stub.f did not gain the stored spf-asm path")
     if "src/spf_xmlhelp.f" in present and b"UTF-8" not in blob("src/spf_xmlhelp.f"):
         fail("src/spf_xmlhelp.f does not name UTF-8")
+    if "tools/doc/parts/html_header_1" in present:
+        header = blob("tools/doc/parts/html_header_1")
+        if b"charset=UTF-8" not in header or b"windows-1251" in header.lower():
+            fail("html_header_1 still names windows-1251")
     if "src/spf_error_decoding.f" in present:
         err = blob("src/spf_error_decoding.f")
         if b': ERR-CATALOG-ENCODING ( -- sd ) S" utf-8" ;' not in err or b"ibm866" in err:
