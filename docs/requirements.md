@@ -46,7 +46,7 @@ Detection order for each blob:
 1. Path rules for removal, unpacking, and renaming (R5).
 2. Explicit conversions, which override `enca`:
    - `SJIS-WIN` via `iconv` for `devel/~ac/lib/string/bregexp/{BREGEXP.H,BREGEXP_DLL.htm}`. `SJIS` alone produced `¥` where the page has `\`; `SJIS-WIN` is the charset that matched. A file that exists only as `ac-lib3/...` is renamed to `devel/~ac/lib/...` before this conversion (R5). When both paths exist, the `devel/~ac/lib` blob is the one that is kept.
-   - `ISO-8859-1` for `devel/~mlg/ScatColn/ScatteredColonDef.html`. The published mirror still declares `iso-8859-1` for this file. Also `devel/~clf/fsl/fsl_util.f`: `enca` reports it as unknown, and its only high byte is `0xD7`, the multiplication sign in `n×m`.
+   - `Windows-1252` for `devel/~mlg/ScatColn/ScatteredColonDef.html`. The page declares `iso-8859-1`. Its four `0x97` bytes are em dashes, in `ver. 1 — published in Forth Dimensions` and `ver.2.1 — converted to HTML`, and on the two listing lines. ISO-8859-1 maps `0x97` to a control character. `devel/~clf/fsl/fsl_util.f` stays ISO-8859-1: `enca` reports it as unknown, and its only high byte is `0xD7`, the multiplication sign in `n×m`.
    - UTF-16LE for `devel/~ac/lib/win/com/samples/ForthGUID.txt`. The file contains NUL bytes, so `enca` reports it as unknown, and `git-filter-repo --replace-text` skips any file with a NUL in the first 8KB. Convert the UTF-16LE text to UTF-8. The terminating NUL is missing; do not invent one in the UTF-8 result. `ForthGUID.bin` stays binary.
    - Forced Windows-1251 for these paths, which `enca` does not classify. A file that exists only as `ac-lib3/...` is renamed to `devel/~ac/lib/...` before this conversion (R5). When both paths exist, the `devel/~ac/lib` blob is the one that is kept:
      - `devel/~ac/lib/string/CONV.F`
@@ -267,7 +267,7 @@ Each imported commit is recoded from UTF-8 to Windows-1251, and only for plain t
 ## R10. Checks the rewrite must pass
 
 - `src/spf_module.f` at `0dc389b4` stays UTF-8, and at `34755ff6` becomes UTF-8 decoded from Windows-1251, with Russian text intact in both.
-- `ScatteredColonDef.html` is UTF-8 and declares UTF-8.
+- `ScatteredColonDef.html` is UTF-8, declares UTF-8, and the four `0x97` bytes are em dashes.
 - `BREGEXP_DLL.htm` is UTF-8, declares UTF-8, and the anchors are `\A`, `\Z`, `\G`.
 - `ForthGUID.txt` is UTF-8 text without NUL bytes. `ForthGUID.bin` is unchanged.
 - `readline.f` is unchanged apart from the line-ending rule.

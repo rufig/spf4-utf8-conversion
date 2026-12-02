@@ -179,6 +179,10 @@ def check():
         fail("src/spf_stub.f did not gain the stored spf-asm path")
     if "src/spf_xmlhelp.f" in present and b"UTF-8" not in blob("src/spf_xmlhelp.f"):
         fail("src/spf_xmlhelp.f does not name UTF-8")
+    if "devel/~mlg/ScatColn/ScatteredColonDef.html" in present:
+        page = blob("devel/~mlg/ScatColn/ScatteredColonDef.html")
+        if "ver. 1 — published".encode() not in page or "ver.2.1 — converted".encode() not in page:
+            fail("ScatteredColonDef.html lost the em dashes")
     if "devel/~ygrek/lib/neilbawd/toolbelt.f" in present:
         toolbelt = blob("devel/~ygrek/lib/neilbawd/toolbelt.f")
         if "только для n>0".encode() not in toolbelt:
