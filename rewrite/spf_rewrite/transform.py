@@ -11,9 +11,6 @@ from .text import (
     rewrite_message,
 )
 
-XMENU = "devel/~yz/prog/xmenu/xmenu-add.rar"
-
-
 class Engine:
     def __init__(self, lists=None, read_blob=None):
         self.lists = lists or Lists()
@@ -72,8 +69,6 @@ class Engine:
                 if dest in items:
                     raise Stop(f"unpacked file collides with {dest}")
                 marker = ("raw", payload)
-                if path == XMENU:
-                    self.lists.binary.add(dest.casefold())
                 items[dest] = (marker, mode)
         finished, pairs = finish_paths(self.lists, items)
         paths = set(finished)

@@ -5,6 +5,5 @@ devel/~yz/prog/xmenu/bmouse16.ico
 devel/~yz/prog/xmenu/Delete2.ico
 devel/~yz/prog/xmenu/Recycle.ico
 devel/~yz/prog/xmenu/Open2.ico
-devel/~yz/prog/xmenu/xmenu.rc
 devel/~yz/prog/xmenu/documents.ico
 devel/~yz/prog/xmenu/programs.ico

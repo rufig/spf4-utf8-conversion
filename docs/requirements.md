@@ -133,7 +133,7 @@ Unpack, then delete the archive:
 
 - `devel/~yz/prog/blank/blanksrc.rar` extracts into `devel/~yz/prog/blank/`.
 - `devel/~yz/prog/ged/chess.rar` extracts into `devel/~yz/prog/ged/example/`.
-- `devel/~yz/prog/xmenu/xmenu-add.rar` is replaced by its contents in `devel/~yz/prog/xmenu/`: `mouse.ico`, `mouse16.ico`, `bmouse16.ico`, `Delete2.ico`, `Recycle.ico`, `Open2.ico`, `xmenu.rc`, `documents.ico`, and `programs.ico`. Those files are binary and are not recoded.
+- `devel/~yz/prog/xmenu/xmenu-add.rar` is replaced by its contents in `devel/~yz/prog/xmenu/`: `mouse.ico`, `mouse16.ico`, `bmouse16.ico`, `Delete2.ico`, `Recycle.ico`, `Open2.ico`, `xmenu.rc`, `documents.ico`, and `programs.ico`. The `.ico` files are binary and are not recoded. `xmenu.rc` is text.
 
 `*.exe.manifest` files stay. They are referenced by name (`spf4wc.exe.manifest`, `splitter2.exe.manifest`).
 
