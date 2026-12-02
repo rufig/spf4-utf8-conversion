@@ -145,6 +145,7 @@ def check() -> list[str]:
         "docs/HACKING.txt",
         "src/spf_module.f",
         "src/spf_xmlhelp.f",
+        "devel/~ygrek/doc/docbook/xmlhelp-helper.f",
         "tools/doc/parts/html_header_1",
         "src/spf_error_decoding.f",
         "devel/~ygrek/lib/neilbawd/toolbelt.f",
@@ -197,6 +198,10 @@ def check() -> list[str]:
         fail("src/spf_stub.f did not gain the stored spf-asm path")
     if "src/spf_xmlhelp.f" in present and b"UTF-8" not in blob("src/spf_xmlhelp.f"):
         fail("src/spf_xmlhelp.f does not name UTF-8")
+    if "devel/~ygrek/doc/docbook/xmlhelp-helper.f" in present:
+        helper = blob("devel/~ygrek/doc/docbook/xmlhelp-helper.f")
+        if b'S" xmlhelp.f" INCLUDED' not in helper or b'S" devel/~ygrek/doc/docbook/xmlhelp.f"' in helper:
+            fail("xmlhelp.f include gained a directory")
     if "tools/doc/parts/html_header_1" in present:
         header = blob("tools/doc/parts/html_header_1")
         if b"charset=UTF-8" not in header or b"windows-1251" in header.lower():

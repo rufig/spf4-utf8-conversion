@@ -7,8 +7,7 @@ NewPath = str # path stored after the rename
 FoldedPath = str # casefold for a full repo path
 FoldedBase = str # casefold of a basename only
 FoldedIndex = dict[FoldedPath, NewPath]
-BaseIndex = dict[FoldedBase, list[NewPath]]
-PathIndex = tuple[FoldedIndex, BaseIndex]
+PathIndex = FoldedIndex # casefold of a repository path to its stored spelling
 Component = str # one path component, a directory name or a basename
 
 BlobId = str # 40 hex object id of a git blob

@@ -318,11 +318,7 @@ def _encoding_exception(path: OrigPath) -> bool:
 
 
 def build_path_index(paths: set[NewPath]) -> PathIndex:
-    folded = {path.casefold(): path for path in paths}
-    by_base = {}
-    for path in paths:
-        by_base.setdefault(path.rsplit("/", 1)[-1].casefold(), []).append(path)
-    return folded, by_base
+    return {path.casefold(): path for path in paths}
 
 
 def _absolute_operand(token: IncludeOperand) -> bool:
@@ -333,25 +329,21 @@ def _absolute_operand(token: IncludeOperand) -> bool:
 
 
 def _lookup(token: IncludeOperand, index: PathIndex) -> Lookup | None:
-    folded, by_base = index
     raw = token.replace("\\", "/")
     if not raw or raw.startswith(("http://", "https://")):
         return None
-    if "/" not in raw and "\\" not in token:
-        hits = by_base.get(raw.casefold(), [])
-        if len(hits) > 1:
-            basenames = {hit.rsplit("/", 1)[-1] for hit in hits}
-            if len(basenames) == 1:
-                return None
-            raise Stop(f"bare include name would be rewritten two ways: {token}")
-        if len(hits) == 1:
-            return hits[0], False
+    # A bare name does not say which repository file it names.
+    if "/" not in raw:
         return None
     repo = "devel/" + raw if raw.split("/", 1)[0].startswith("~") else raw
-    found = folded.get(repo.casefold())
+    found = index.get(repo.casefold())
     if found is None:
         return None
     return found, raw.startswith("~") or raw.split("/", 1)[0].startswith("~")
+
+
+def _segment_count(token: str) -> int:
+    return len(token.replace("\\", "/").split("/"))
 
 
 def _spell(found: NewPath, keep_tilde: bool) -> IncludeOperand:
@@ -371,6 +363,8 @@ def rewrite_includes(text: FileText, paths: set[NewPath], index: PathIndex | Non
             return token.replace("\\", "/")
         found, tilde = looked
         spelled = _spell(found, tilde or token.replace("\\", "/").startswith("~"))
+        if _segment_count(spelled) != _segment_count(token):
+            return token.replace("\\", "/")
         return spelled
 
     def s_repl(match: re.Match[str]) -> str:
