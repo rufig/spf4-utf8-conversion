@@ -1,0 +1,11 @@
+---
+description: Format git commit co-author trailer with the specific AI model name
+alwaysApply: true
+---
+
+When creating a git commit, always end the commit message with a `Co-authored-by` trailer using your exact model name and Cursor's email address:
+
+`Co-authored-by: <Your Exact Model Name> <cursoragent@cursor.com>`
+
+For example:
+`Co-authored-by: Claude 3.7 Sonnet <cursoragent@cursor.com>`
