@@ -139,7 +139,7 @@ Unpack, then delete the archive:
 
 `lib/posix/const/.cvsignore` and `src/posix/.cvsignore` become `.gitignore` in the same directory.
 
-`spf_regexp.zip` is removed with the rest of that list. Replacing it with a pointer file is not part of this requirements set.
+`spf_regexp.zip` is removed with the rest of that list. Replacing it with a pointer file is not part of this requirements set. The text files from that archive, `regexp.f` and `pcre.txt`, are present in the tree anyway, as `devel/~ac/lib/string/regexp.f` and `devel/~ac/lib/string/pcre.txt`.
 
 An archive that is absent from the tip of `master`, but is added in some earlier commit, is removed from every commit. `devel/~ac/lib/string/spf_regexp.zip` is one. `ac-lib3/aclib020301.rar`, `ac-lib3/aclib140101.rar`, and `ac-lib3/aclib180101.rar` move to `devel/~ac/lib/` and are still removed, because they are absent from the tip. Archive means `.rar`, `.zip`, `.7z`, `.tar`, `.gz`, `.tgz`, and `.bz2`, in any letter case. An archive that is still in the tip is unpacked, removed, or kept only when a list says so; otherwise the run stops (R0).
 
