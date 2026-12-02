@@ -45,7 +45,7 @@ The desired tree of each source commit is stored under the test directory, as `m
 
 ## Lists and a stop
 
-The files in `rewrite/lists/` are the record of decisions already made. Each stop names the path and the choice that is missing. Updating a list can change an earlier tree, so a stop discards the clone that was being rewritten. The next run is a fresh clone and a full pass.
+The files in `rewrite/lists/` are the record of decisions already made. A line that carries more than one field separates those fields with a tab. That is `encoding-override.txt` (path, charset), `explicit-renames.txt` and `directory-renames.txt` (old path, new path), and `archives.txt` (path, `remove` or `unpack`, and the unpack destination when the action is `unpack`). The other lists are one path per line. Each stop names the path and the choice that is missing. Updating a list can change an earlier tree, so a stop discards the clone that was being rewritten. The next run is a fresh clone and a full pass.
 
 | File | What a line decides |
 | --- | --- |
