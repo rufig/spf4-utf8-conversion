@@ -36,7 +36,7 @@ ParentFiles = dict[NewPath, FileText] # stored path to rewritten text of the fir
 IncludeOperand = str # path written in INCLUDE, REQUIRE, or S" ... INCLUDED
 Lookup = tuple[NewPath, bool] # stored path, and whether the operand keeps its leading tilde
 
-Stamp = str # YYYY/MM/DD HH:MM:SS
+StampRcs = str # YYYY/MM/DD HH:MM:SS written into a fresh $Date$ or $Id$
 AuthorName = str # author name copied from the commit
 ShortHash = str # after- plus 7 hex, or after-0000000
 AuthorDate = str # git raw date: unix timestamp, a space, and the zone

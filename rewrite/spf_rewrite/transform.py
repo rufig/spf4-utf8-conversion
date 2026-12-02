@@ -8,11 +8,11 @@ from pathlib import Path
 from .roles import (
     AuthorDate, AuthorName, BlobBytes, BlobId, BlobReader, BlobRef, Classified,
     Entries, FoldedPath, MessageBytes, MessageText, NewPath, OrigPath,
-    ParentFiles, Rendered, RenamePath, ShortHash, Stamp,
+    ParentFiles, Rendered, RenamePath, ShortHash, StampRcs,
 )
 from .rules import Lists, Stop, finish_paths, is_archive, prepare_paths
 from .text import (
-    author_stamp, build_path_index, classify_bytes, expand_rcs, rewrite_includes,
+    author_stamp_rcs, build_path_index, classify_bytes, expand_rcs, rewrite_includes,
     rewrite_message,
 )
 
@@ -60,7 +60,7 @@ class Engine:
             self.text_cache[key] = (kind, text)
         return self.text_cache[key]
 
-    def transform_tree(self, entries: Entries, when: Stamp, author: AuthorName, parent_short: ShortHash, parent_files: ParentFiles | None = None) -> tuple[Rendered, list[RenamePath]]:
+    def transform_tree(self, entries: Entries, when: StampRcs, author: AuthorName, parent_short: ShortHash, parent_files: ParentFiles | None = None) -> tuple[Rendered, list[RenamePath]]:
         """entries: path -> (blob_id, mode). Returns (path -> (bytes, mode), pairs).
 
         parent_files maps a final path to the rewritten text of the first parent.
@@ -106,5 +106,5 @@ def tree_message(message: MessageText | MessageBytes, pairs: list[RenamePath]) -
     return rewrite_message(message, pairs)
 
 
-def stamp_from(author_date: AuthorDate | bytes) -> Stamp:
-    return author_stamp(author_date)
+def stamp_from(author_date: AuthorDate | bytes) -> StampRcs:
+    return author_stamp_rcs(author_date)

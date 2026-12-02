@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from .roles import (
     AuthorDate, AuthorName, BlobBytes, Charset, Classified, EncaName, FileText,
     IncludeOperand, Lookup, MessageBytes, MessageText, NewPath, OrigPath, PathIndex,
-    RenamePath, ShortHash, SourceLine, Stamp,
+    RenamePath, ShortHash, SourceLine, StampRcs,
 )
 from .rules import Lists, Stop, is_archive
 
@@ -397,7 +397,7 @@ _RCS_EXPANDED = {
 }
 
 
-def expand_rcs(text: FileText, filename: NewPath, when: Stamp, author: AuthorName, short_hash: ShortHash, previous: FileText = "") -> FileText:
+def expand_rcs(text: FileText, filename: NewPath, when: StampRcs, author: AuthorName, short_hash: ShortHash, previous: FileText = "") -> FileText:
     """Expand every bare keyword. Reuse the parent's first value when it has one."""
     fresh = {
         "Date": f"$Date: {when} $",
@@ -411,7 +411,7 @@ def expand_rcs(text: FileText, filename: NewPath, when: Stamp, author: AuthorNam
     return text
 
 
-def author_stamp(author_date: AuthorDate | bytes) -> Stamp:
+def author_stamp_rcs(author_date: AuthorDate | bytes) -> StampRcs:
     if isinstance(author_date, bytes):
         author_date = author_date.decode("ascii")
     stamp = int(author_date.split()[0])
