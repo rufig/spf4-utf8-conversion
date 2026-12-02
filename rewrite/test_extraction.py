@@ -134,6 +134,7 @@ def check():
         "docs/HACKING.txt",
         "src/spf_module.f",
         "src/spf_xmlhelp.f",
+        "devel/~ygrek/lib/neilbawd/toolbelt.f",
     ):
         if path not in present:
             fail(f"missing {path}")
@@ -178,6 +179,10 @@ def check():
         fail("src/spf_stub.f did not gain the stored spf-asm path")
     if "src/spf_xmlhelp.f" in present and b"UTF-8" not in blob("src/spf_xmlhelp.f"):
         fail("src/spf_xmlhelp.f does not name UTF-8")
+    if "devel/~ygrek/lib/neilbawd/toolbelt.f" in present:
+        toolbelt = blob("devel/~ygrek/lib/neilbawd/toolbelt.f")
+        if "только для n>0".encode() not in toolbelt:
+            fail("toolbelt.f was not decoded as CP866")
 
     for path in names:
         if _is_binary_ext(path):
