@@ -46,7 +46,7 @@ Detection order for each blob:
 1. Path rules for removal, unpacking, and renaming (R5).
 2. Explicit conversions, which override `enca`:
    - `SJIS-WIN` via `iconv` for `devel/~ac/lib/string/bregexp/{BREGEXP.H,BREGEXP_DLL.htm}`. `SJIS` alone produced `¥` where the page has `\`; `SJIS-WIN` is the charset that matched. A file that exists only as `ac-lib3/...` is renamed to `devel/~ac/lib/...` before this conversion (R5). When both paths exist, the `devel/~ac/lib` blob is the one that is kept.
-   - `ISO-8859-1` for `devel/~mlg/ScatColn/ScatteredColonDef.html`. The published mirror still declares `iso-8859-1` for this file.
+   - `ISO-8859-1` for `devel/~mlg/ScatColn/ScatteredColonDef.html`. The published mirror still declares `iso-8859-1` for this file. Also `devel/~clf/fsl/fsl_util.f`: `enca` reports it as unknown, and its only high byte is `0xD7`, the multiplication sign in `n×m`.
    - UTF-16LE for `devel/~ac/lib/win/com/samples/ForthGUID.txt`. The file contains NUL bytes, so `enca` reports it as unknown, and `git-filter-repo --replace-text` skips any file with a NUL in the first 8KB. Convert the UTF-16LE text to UTF-8. The terminating NUL is missing; do not invent one in the UTF-8 result. `ForthGUID.bin` stays binary.
    - Forced Windows-1251 for these paths, which `enca` does not classify. A file that exists only as `ac-lib3/...` is renamed to `devel/~ac/lib/...` before this conversion (R5). When both paths exist, the `devel/~ac/lib` blob is the one that is kept:
      - `devel/~ac/lib/string/CONV.F`
@@ -60,6 +60,7 @@ Detection order for each blob:
      - `devel/~pinka/samples/2004/test/zstack/zstack.immutable.f`
      - `devel/~ygrek/lib/iconv.f`
      - `devel/~ygrek/prog/fhlp/convert.f`
+     - `devel/~ygrek/prog/fhlp/convertm.f`
      - `devel/~ygrek/prog/sci/main.f`
      - `devel/~yz/lib/bindata.f`
      - `lib/ext/uppercase.f`

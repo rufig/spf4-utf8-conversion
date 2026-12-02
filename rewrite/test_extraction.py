@@ -1,0 +1,210 @@
+"""Convert the R10 extraction and roughly check the result.
+
+The converted repository is left at /tmp/spf4-extraction.utf8 so its log
+can be compared with /tmp/spf4-extraction.orig. A second run checks the
+existing conversion and does not rebuild it.
+"""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ORIG = Path(os.environ.get("SPF_EXTRACT_ORIG", "/tmp/spf4-extraction.orig"))
+UTF8 = Path(os.environ.get("SPF_EXTRACT_UTF8", "/tmp/spf4-extraction.utf8"))
+os.environ["SPF_SOURCE"] = str(ORIG)
+os.environ["SPF_REWRITE_DEST"] = str(UTF8)
+os.environ["SPF_TEST_DIR"] = os.environ.get("SPF_EXTRACT_TEST", "/tmp/spf4-extraction.test")
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "rewrite"))
+
+from spf_rewrite.text import _is_binary_ext, _is_binary_magic
+
+MAP = ROOT / "rewrite" / "maps" / "commit-map"
+ZERO = "0" * 40
+
+
+def git(repo, *args):
+    return subprocess.check_output(["git", "-C", str(repo), *args])
+
+
+def orig_head():
+    return git(ORIG, "rev-parse", "master").decode().strip()
+
+
+def convert():
+    if UTF8.exists():
+        raise SystemExit(f"{UTF8} already exists; remove it to convert again")
+    before = orig_head()
+    import rewrite_history
+    rewrite_history.main()
+    after = orig_head()
+    if after != before:
+        raise SystemExit("the extraction repository was modified")
+
+
+def load_map():
+    mapping = {}
+    for line in MAP.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            old, new = line.split()
+            mapping[old] = new
+    return mapping
+
+
+def tip_names():
+    text = git(UTF8, "ls-tree", "-r", "--name-only", "master").decode("utf-8", "surrogateescape")
+    return text.splitlines()
+
+
+def blob(path):
+    return git(UTF8, "cat-file", "-p", f"master:{path}")
+
+
+def check():
+    problems = []
+
+    def fail(message):
+        problems.append(message)
+
+    if not UTF8.exists():
+        fail(f"missing {UTF8}")
+        return problems
+    utf8_count = int(git(UTF8, "rev-list", "--count", "master"))
+    orig_count = int(git(ORIG, "rev-list", "--count", "master"))
+    if utf8_count < 1 or utf8_count > orig_count:
+        fail(f"commit count {utf8_count} is outside 1..{orig_count}")
+
+    orig_ids = git(ORIG, "rev-list", "master").decode().splitlines()
+    mapping = load_map()
+    missing = [old for old in orig_ids if old not in mapping]
+    if missing:
+        fail(f"commit map misses {len(missing)} extraction commits")
+    zeros = [old for old, new in mapping.items() if new == ZERO]
+    if zeros:
+        fail(f"commit map still has {len(zeros)} dropped commits")
+    head = git(UTF8, "rev-parse", "master").decode().strip()
+    if head not in mapping.values():
+        fail("utf8 master is not a commit in the map")
+
+    sample = orig_ids[len(orig_ids) // 2]
+    mirrored = mapping.get(sample)
+    if mirrored and mirrored != ZERO:
+        for field in ("%at", "%an"):
+            old = git(ORIG, "log", "-1", f"--format={field}", sample)
+            new = git(UTF8, "log", "-1", f"--format={field}", mirrored)
+            if old != new:
+                fail(f"{field} changed for {sample}")
+
+    messages = git(UTF8, "log", "--format=%B%x00", "master")
+    for message in messages.split(b"\0"):
+        if not message.strip():
+            continue
+        try:
+            message.decode("utf-8")
+        except UnicodeDecodeError:
+            fail("a commit message is not UTF-8")
+            break
+
+    names = tip_names()
+    present = set(names)
+    for path in (
+        "devel/~ac/lib/string/conv.f",
+        "devel/~ac/lib/string/mime-decode.f",
+        "devel/~ac/lib/win/com/samples/ForthGUID.txt",
+        "devel/~ac/lib/win/com/samples/ForthGUID.bin",
+        "devel/~ac/lib/str2.f",
+        "devel/~yz/prog/xmenu/mouse.ico",
+        "devel/~mak/Win32For/src/486asm.f",
+        "devel/~mak/OpenFirmware/lib/th.fth",
+        "lib/asm/README.txt",
+        "lib/asm/COPYASM.txt",
+        "lib/asm/SUPPORT.txt",
+        "lib/asm/486asm.doc",
+        "lib/SPF.ERR",
+        "lib/SPF.eng.ERR",
+        "tools/debian/README.Debian",
+        "docs/HACKING.txt",
+        "src/spf_module.f",
+        "src/spf_xmlhelp.f",
+    ):
+        if path not in present:
+            fail(f"missing {path}")
+    for path in (
+        "devel/~micro/sheduler/distrib/IN.LOG",
+        "devel/~micro/SHEDULER/DISTRIB/IN.LOG",
+        "devel/~moleg/samples/2007-11-30/att.zip",
+        "devel/~yz/prog/xmenu/xmenu-add.rar",
+        "devel/~mak/lib/Win32For/src/486asm.f",
+        "devel/~mak/LIB/WIN32FOR/SRC/486asm.F",
+    ):
+        if path in present:
+            fail(f"still present {path}")
+    if any(path == "ac-lib3" or path.startswith("ac-lib3/") for path in names):
+        fail("ac-lib3 is still present")
+    for path in names:
+        low = path.lower()
+        if low.endswith((".exe", ".dll")) and not low.endswith(".exe.manifest"):
+            fail(f"executable remains: {path}")
+            break
+    if not any(path.lower().endswith(".exe.manifest") for path in names):
+        fail("exe.manifest files are missing")
+    for needle in ("/COP-93/", "/FSL/", "/CFASM/", "/responseA/"):
+        if not any(needle in f"/{path}/" for path in names):
+            fail(f"{needle} is missing")
+
+    if "devel/~ac/lib/string/conv.f" in present:
+        conv = blob("devel/~ac/lib/string/conv.f")
+        if b"0xC0 C," not in conv or b"0xA8 C," not in conv:
+            fail("CONV.F tables were not rewritten")
+    if "devel/~ac/lib/string/mime-decode.f" in present:
+        mime = blob("devel/~ac/lib/string/mime-decode.f")
+        if "Это тема в кодировке koi8-r без mime-кодирования".encode() not in mime:
+            fail("mime-decode.f lost the KOI8-R sentence")
+    if "devel/~ac/lib/win/com/samples/ForthGUID.txt" in present:
+        guid = blob("devel/~ac/lib/win/com/samples/ForthGUID.txt")
+        if b"\0" in guid or not guid.decode("utf-8").startswith("{C6DFBA32"):
+            fail("ForthGUID.txt is not the UTF-8 GUID")
+    if "src/spf.f" in present and b"src/win/spf_win_io.f" not in blob("src/spf.f"):
+        fail("src/spf.f did not gain forward slashes")
+    if "src/spf_stub.f" in present and b"lib/ext/spf-asm.f" not in blob("src/spf_stub.f"):
+        fail("src/spf_stub.f did not gain the stored spf-asm path")
+    if "src/spf_xmlhelp.f" in present and b"UTF-8" not in blob("src/spf_xmlhelp.f"):
+        fail("src/spf_xmlhelp.f does not name UTF-8")
+
+    for path in names:
+        if _is_binary_ext(path):
+            continue
+        data = blob(path)
+        if _is_binary_magic(data):
+            continue
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            fail(f"not UTF-8: {path}")
+            break
+
+    print(f"orig {ORIG} {orig_count} commits")
+    print(f"utf8 {UTF8} {utf8_count} commits")
+    return problems
+
+
+def main():
+    if not (ORIG / ".git").exists():
+        raise SystemExit(f"missing {ORIG}; run rewrite/extract_r10.py first")
+    if not UTF8.exists():
+        convert()
+    else:
+        print(f"using existing {UTF8}")
+    problems = check()
+    if problems:
+        for problem in problems:
+            print("FAIL", problem)
+        return 1
+    print("extraction conversion passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

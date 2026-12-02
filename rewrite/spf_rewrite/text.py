@@ -27,7 +27,7 @@ CHAR_PATHS = (
 
 CONV_LINE = re.compile(br'^CREATE (WIN|KOI) C"(.*)" ",\s*$')
 CHAR_CODE = re.compile(br"\[CHAR\][ \t]+([\x80-\xff])")
-INCLUDE_S = re.compile(r'(S" )([^"]*)(" (?:INCLUDED|INCLUDE)\b)')
+INCLUDE_S = re.compile(r'(S" )([^"]*)("\s+(?:INCLUDED|INCLUDE)\b)')
 INCLUDE_REQ = re.compile(r"(REQUIRE\s+\S+\s+)(\S+)")
 INCLUDE_INC = re.compile(r"(?<![\w-])(INCLUDE\s+)(\S+)")
 

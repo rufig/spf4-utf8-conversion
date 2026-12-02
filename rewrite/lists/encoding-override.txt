@@ -1,6 +1,7 @@
 devel/~ac/lib/string/bregexp/BREGEXP.H	sjis-win
 devel/~ac/lib/string/bregexp/BREGEXP_DLL.htm	sjis-win
 devel/~mlg/ScatColn/ScatteredColonDef.html	iso-8859-1
+devel/~clf/fsl/fsl_util.f	iso-8859-1
 devel/~ac/lib/win/com/samples/ForthGUID.txt	utf-16le
 devel/~ac/lib/string/CONV.F	cp1251
 devel/~ac/lib/win/mm/directshow.f	cp1251
@@ -15,6 +16,7 @@ devel/~pinka/lib/lowercase.f	cp1251
 devel/~pinka/samples/2004/test/zstack/zstack.immutable.f	cp1251
 devel/~ygrek/lib/iconv.f	cp1251
 devel/~ygrek/prog/fhlp/convert.f	cp1251
+devel/~ygrek/prog/fhlp/convertm.f	cp1251
 devel/~ygrek/prog/sci/main.f	cp1251
 devel/~yz/lib/bindata.f	cp1251
 lib/ext/uppercase.f	cp1251
