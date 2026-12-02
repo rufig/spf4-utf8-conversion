@@ -2,10 +2,13 @@
 
 The converted repository is left at /tmp/spf4-extraction.utf8 so its log
 can be compared with /tmp/spf4-extraction.orig. A second run checks the
-existing conversion and does not rebuild it.
+existing conversion and does not rebuild it. Pass --force to remove the
+target and convert again.
 """
 
+import argparse
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -34,9 +37,11 @@ def orig_head():
     return git(ORIG, "rev-parse", "master").decode().strip()
 
 
-def convert():
+def convert(force=False):
     if UTF8.exists():
-        raise SystemExit(f"{UTF8} already exists; remove it to convert again")
+        if not force:
+            raise SystemExit(f"{UTF8} already exists; pass --force to convert again")
+        shutil.rmtree(UTF8)
     before = orig_head()
     import rewrite_history
     rewrite_history.main()
@@ -191,11 +196,18 @@ def check():
     return problems
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Convert the R10 extraction and check the result.")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="remove the target repository if it exists, then convert it again",
+    )
+    args = parser.parse_args(argv)
     if not (ORIG / ".git").exists():
         raise SystemExit(f"missing {ORIG}; run rewrite/extract_r10.py first")
-    if not UTF8.exists():
-        convert()
+    if args.force or not UTF8.exists():
+        convert(force=args.force)
     else:
         print(f"using existing {UTF8}")
     problems = check()
