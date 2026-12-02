@@ -1,5 +1,6 @@
 devel/~micro/calc/calc1	devel/~micro/calc/calc1.f
 lib/asm/COPYASM.486	lib/asm/COPYASM.txt
 lib/asm/SUPPORT.486	lib/asm/SUPPORT.txt
+lib/asm/486ASM.DOC	lib/asm/486asm.txt
 lib/posix/const/.cvsignore	lib/posix/const/.gitignore
 src/posix/.cvsignore	src/posix/.gitignore

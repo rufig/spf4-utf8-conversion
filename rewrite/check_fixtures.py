@@ -154,9 +154,9 @@ def check_mirror():
     for needle in ("/FSL/", "/CFASM/"):
         if not any(needle in f"/{p}/" for p in names):
             ok = fail(f"{needle} is missing")
-    doc = blob_at(MIRROR, tip, "lib/asm/486asm.doc")
+    doc = blob_at(MIRROR, tip, "lib/asm/486asm.txt")
     if doc is None or b"COPYASM.txt" not in doc or b"SUPPORT.txt" not in doc:
-        ok = fail("486asm.doc does not name the renamed files")
+        ok = fail("486asm.txt does not name the renamed files")
     if ok:
         print("mirror fixtures passed")
     return ok

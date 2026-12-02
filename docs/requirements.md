@@ -158,7 +158,7 @@ If every letter in the basename is uppercase, lowercase the basename too. Digits
 
 These paths are not changed at all, neither the basename nor the extension: `lib/SPF.ERR`, `lib/SPF.eng.ERR`, and `tools/debian/README.Debian`.
 
-The explicit rename list wins over the all-caps rule, so `COPYASM.486` becomes `COPYASM.txt` and `SUPPORT.486` becomes `SUPPORT.txt`. In `lib/asm/486ASM.DOC`, which itself becomes `lib/asm/486asm.doc`, the references `COPYASM.486` and `SUPPORT.486` become `COPYASM.txt` and `SUPPORT.txt`.
+The explicit rename list wins over the all-caps rule, so `COPYASM.486` becomes `COPYASM.txt` and `SUPPORT.486` becomes `SUPPORT.txt`. `lib/asm/486ASM.DOC` is plain text, so it becomes `lib/asm/486asm.txt`. Inside that file, the references `COPYASM.486` and `SUPPORT.486` become `COPYASM.txt` and `SUPPORT.txt`.
 
 A directory is renamed to lowercase when a source path spells it differently from the stored directory. An all-caps directory whose name is not mentioned in any source file is renamed to lowercase too. On the tip every all-caps directory name is mentioned, so that adds no path. A directory that is not all capitals stays as stored, including when its name is not mentioned: `devel/~mak/OpenFirmware` and `devel/~pinka/samples/2007/httpd/responseA`.
 
@@ -204,11 +204,12 @@ A bare name is rewritten only when exactly one path in that commit has that base
 
 A file whose name is exactly `description`, with no extension, becomes `description.txt`. All 25 such files are under `devel/~moleg/`. None of those directories already contains `description.txt`. A path operand or a path in a commit message that names the file is updated, as in `.\description`. The word `description` in prose stays.
 
-A list of individual files gives an old path and a new path. The list starts with these three pairs (the new names are absent at the tip):
+A list of individual files gives an old path and a new path. The list starts with these pairs (the new names are absent at the tip):
 
 - `devel/~micro/calc/calc1` → `devel/~micro/calc/calc1.f`
 - `lib/asm/COPYASM.486` → `lib/asm/COPYASM.txt`
 - `lib/asm/SUPPORT.486` → `lib/asm/SUPPORT.txt`
+- `lib/asm/486ASM.DOC` → `lib/asm/486asm.txt`
 
 The same include operands that name an old path are updated to the new path, with forward slashes. Another pair is added to the list before it is applied. `.486` is already lowercase, so the extension rule does not change these two files; only the list does.
 
@@ -277,7 +278,7 @@ Each imported commit is recoded from UTF-8 to Windows-1251, and only for plain t
 - No two paths in one commit become the same path after extension lowercasing, and an include operand that differed from a file only by extension case matches that file afterward.
 - `S" src\win\spf_win_io.f" INCLUDED` uses forward slashes.
 - `devel/~ac/lib/STR2.F` is stored as `devel/~ac/lib/str2.f`, `PSOCKET.F` is stored as `psocket.f`, and `S" lib\EXT\SPF-ASM.F" INCLUDED` becomes `S" lib/ext/spf-asm.f" INCLUDED`, with the single space after `S"`. `lib/asm/README.TXT` becomes `lib/asm/README.txt`. `AUTHOR.TXT` and `devel/~mak/author.txt` become `AUTHOR.txt`. `HACKING.txt`, `lib/SPF.ERR`, `lib/SPF.eng.ERR`, and `tools/debian/README.Debian` stay character for character. `devel/~micro/SHEDULER/DISTRIB/IN.LOG` is absent. `devel/~moleg/samples/2007-11-30/att.zip` is absent. `devel/~yz/prog/xmenu/xmenu-add.rar` is absent, and `devel/~yz/prog/xmenu/mouse.ico` is present and unchanged as a binary. `devel/~mak/OpenFirmware` and `devel/~pinka/samples/2007/httpd/responseA` stay as stored. `devel/~mak/WIN32FOR/SRC/486asm.F` is stored as `devel/~mak/Win32For/src/486asm.f`, and `devel/~mak/LIB/WIN32FOR/SRC/486asm.F` is absent at the tip because that target already exists. `COP-93`, `FSL`, and `CFASM` stay as stored.
-- `devel/~micro/calc/calc1`, `lib/asm/COPYASM.486`, and `lib/asm/SUPPORT.486` have the names from the explicit list. `lib/asm/486asm.doc` names `COPYASM.txt` and `SUPPORT.txt`. A commit message that names one of these files uses the new name. No `.exe` or `.dll` remains. `*.exe.manifest` stays.
+- `devel/~micro/calc/calc1`, `lib/asm/COPYASM.486`, and `lib/asm/SUPPORT.486` have the names from the explicit list. `lib/asm/486asm.txt` names `COPYASM.txt` and `SUPPORT.txt`. A commit message that names one of these files uses the new name. No `.exe` or `.dll` remains. `*.exe.manifest` stays.
 - `src/spf_xmlhelp.f`, `devel/~ygrek/doc/docbook/`, `devel/~ygrek/prog/fhlp/`, and `devel/~micro/catalog/1.f` name `UTF-8` where they named `windows-1251`.
 
 The implementation may use whatever tools are convenient. `git-filter-repo`, `enca` / `enconv`, `iconv` (including `SJIS-WIN`), GNU `sed`, and `unrar` are enough for the rules above. Every archive that is unpacked is `.rar`, and `unrar` extracts it. `.zip` archives are removed, not unpacked.

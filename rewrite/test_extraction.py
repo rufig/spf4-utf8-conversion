@@ -127,7 +127,7 @@ def check():
         "lib/asm/README.txt",
         "lib/asm/COPYASM.txt",
         "lib/asm/SUPPORT.txt",
-        "lib/asm/486asm.doc",
+        "lib/asm/486asm.txt",
         "lib/SPF.ERR",
         "lib/SPF.eng.ERR",
         "tools/debian/README.Debian",

@@ -241,7 +241,7 @@ def _finish_text(path, text, from_cp1251):
         text = "\n".join(line for line in text.split("\n") if "./ac-lib3" not in line)
         if text and not text.endswith("\n"):
             text += "\n"
-    if path.lower().endswith("486asm.doc"):
+    if path.lower().endswith("486asm.txt"):
         text = text.replace("COPYASM.486", "COPYASM.txt").replace("SUPPORT.486", "SUPPORT.txt")
     text = re.sub(r"(\.[\\/])description(?!\.txt)\b", r"\1description.txt", text)
     text = _declarations(path, text, from_cp1251)
