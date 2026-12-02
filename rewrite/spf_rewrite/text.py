@@ -205,6 +205,9 @@ def _prepare_literals(path, data, charset):
     return _finish_text(path, text, from_cp1251=(charset == "cp1251"))
 
 
+# Space, tab, form feed (0x0C, ^L), and EOF mark (0x1A, ^Z).
+TRAILING_WS = " \t\f\x1a"
+
 # Two trailing spaces are a Markdown hard break. This is the only such case.
 ANS_RANGE_LINES = (
     "  -2147483648 <= n <= 2147483647",
@@ -222,7 +225,7 @@ def _markdown_ranges(path, text):
     wanted = set(ANS_RANGE_LINES)
     lines = []
     for line in text.split("\n"):
-        body = line.rstrip(" \t")
+        body = line.rstrip(TRAILING_WS)
         if body in wanted:
             line = "  - " + body
         lines.append(line)
@@ -232,8 +235,8 @@ def _markdown_ranges(path, text):
 def _finish_text(path, text, from_cp1251):
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = _markdown_ranges(path, text)
-    text = re.sub(r"[ \t]+\n", "\n", text)
-    text = re.sub(r"[ \t]+\Z", "", text)
+    text = re.sub(r"[ \t\f\x1a]+\n", "\n", text)
+    text = re.sub(r"[ \t\f\x1a]+\Z", "", text)
     if path.endswith("docs/HACKING.txt"):
         text = "\n".join(line for line in text.split("\n") if "./ac-lib3" not in line)
         if text and not text.endswith("\n"):
@@ -242,6 +245,8 @@ def _finish_text(path, text, from_cp1251):
         text = text.replace("COPYASM.486", "COPYASM.txt").replace("SUPPORT.486", "SUPPORT.txt")
     text = re.sub(r"(\.[\\/])description(?!\.txt)\b", r"\1description.txt", text)
     text = _declarations(path, text, from_cp1251)
+    if text and not text.endswith("\n"):
+        text += "\n"
     return text
 
 
