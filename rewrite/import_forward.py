@@ -93,6 +93,27 @@ def write_tree(mirror, rendered):
         Path(index.name).unlink(missing_ok=True)
 
 
+def parent_text(mirror, ancestor):
+    """Rewritten text of the mirror parent, keyed by final path."""
+    if not ancestor:
+        return {}
+    listing = git(mirror, "ls-tree", "-r", "-z", ancestor).stdout
+    files = {}
+    for row in listing.split(b"\0"):
+        if not row:
+            continue
+        meta, path = row.split(b"\t", 1)
+        mode, kind, oid = meta.split()
+        if kind != b"blob" or mode.startswith(b"120"):
+            continue
+        data = git(mirror, "cat-file", "-p", oid.decode()).stdout
+        try:
+            files[path.decode("utf-8", "surrogateescape")] = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+    return files
+
+
 def import_commit(engine, mirror, commit, mapping):
     info = meta(SOURCE, commit)
     parents = info["parents"]
@@ -109,6 +130,7 @@ def import_commit(engine, mirror, commit, mapping):
         stamp_from(info["adate"]),
         info["author"],
         short,
+        parent_text(mirror, ancestor),
     )
     message = tree_message(info["message"], pairs)
     tree = write_tree(mirror, rendered)

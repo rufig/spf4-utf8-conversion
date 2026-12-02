@@ -218,11 +218,12 @@ The same include operands that name an old path are updated to the new path, wit
 
 ## R6. RCS keyword lines
 
-In each blob, expand the first bare `$Date$` and the first bare `$Id$`. Later copies of the same keyword in that blob stay bare. A keyword that is already expanded (`$Date: … $`, `$Id: … $`) stays as it is. Comment markers around the keyword stay (`<!-- … -->`, `#`, `\`, `*`, and a leading indent). Example path for `$Date$`: `devel/~clf/fsl/.readme.txt`.
+In each blob, expand every bare `$Date$`, `$Revision$`, and `$Id$`. A keyword that is already expanded (`$Date: … $`, `$Revision: … $`, `$Id: … $`) stays as it is. When the rewritten parent file already contains an expanded value for that keyword, every bare occurrence in this file uses the first such value. Otherwise every bare occurrence uses one fresh value from this commit. `$Date$`, `$Revision$`, and `$Id$` are kept separate. Comment markers around the keyword stay (`<!-- … -->`, `#`, `\`, `*`, and a leading indent). Example path for `$Date$`: `devel/~clf/fsl/.readme.txt`. `devel/~ygrek/lib/fun/kkv.f` has several bare keywords, and its Forth definitions are `$Date:`, `$Revision:`, and `$Id:` with a colon, so those definitions stay.
 
 The replacement text is:
 
 - `$Date: {dt} $`
+- `$Revision: {short_hash} $`
 - `$Id: {filename},v {short_hash} {dt} {author} Exp $`
 
 The fields are:
@@ -272,7 +273,7 @@ Each imported commit is recoded from UTF-8 to Windows-1251, and only for plain t
 - `ForthGUID.txt` is UTF-8 text without NUL bytes. `ForthGUID.bin` is unchanged.
 - `readline.f` is unchanged apart from the line-ending rule.
 - The `CONV.F` tables are explicit bytes in the original encoding, and the surrounding prose is UTF-8. `devel/~ac/lib/string/mime-decode.f` line 223 is still an `S"` string, in UTF-8, and the quoted text is `Это тема в кодировке koi8-r без mime-кодирования`. Live `[CHAR]` of a Windows-1251 character in `lowercase.f` and both `uppercase.f` files is `0xHH`.
-- The first bare `$Id$` and `$Date$` in a blob are expanded as in R6, and a root commit uses `after-0000000`.
+- Every bare `$Id$`, `$Date$`, and `$Revision$` in a blob is expanded as in R6. A keyword that the rewritten parent already expanded keeps that parent's first value. A root commit uses `after-0000000`.
 - `urimap-rules.f.xml` declares UTF-8.
 - No in-scope text blob fails the R2 classification.
 - A commit map exists for every kept source commit, and the forward importer can add one new source commit onto a rewritten clone.

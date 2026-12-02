@@ -118,6 +118,19 @@ def content_id(data):
     return hashlib.sha1(data).hexdigest()
 
 
+def _text_map(rendered):
+    """Rewritten text of one commit, for RCS values reused by its children."""
+    files = {}
+    for path, (data, mode) in rendered.items():
+        if mode.startswith("120"):
+            continue
+        try:
+            files[path] = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+    return files
+
+
 def load_meta(path):
     if not path.exists():
         return {}
@@ -195,6 +208,7 @@ def main():
     drops = {}
     marks = {}
     holder = {}
+    texts = {}
 
     def ancestor_of(metadata):
         parents = metadata.get("orig_parents") or []
@@ -238,6 +252,7 @@ def main():
                 stamp_from(commit.author_date),
                 commit.author_name.decode("utf-8", "surrogateescape"),
                 parent_short(ancestor),
+                texts.get(ancestor, {}) if ancestor else {},
             )
             message = tree_message(commit.message, pairs)
         except Stop as exc:
@@ -265,6 +280,7 @@ def main():
         commit.message = message
         commit.encoding = None
         save_meta(trees / old, meta)
+        texts[old] = _text_map(rendered)
 
     args = fr.FilteringOptions.parse_args([
         "--source", str(dest),

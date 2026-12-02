@@ -8,6 +8,7 @@ target and convert again.
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -66,6 +67,14 @@ def tip_names():
 
 def blob(path):
     return git(UTF8, "cat-file", "-p", f"master:{path}")
+
+
+def _rcs_values(data):
+    text = data.decode("utf-8")
+    found = []
+    for name in ("Date", "Revision", "Id"):
+        found.extend(re.findall(rf"\${name}: [^\n$]*\$", text))
+    return found
 
 
 def check():
@@ -135,6 +144,7 @@ def check():
         "src/spf_module.f",
         "src/spf_xmlhelp.f",
         "devel/~ygrek/lib/neilbawd/toolbelt.f",
+        "devel/~ygrek/lib/fun/kkv.f",
     ):
         if path not in present:
             fail(f"missing {path}")
@@ -187,6 +197,29 @@ def check():
         toolbelt = blob("devel/~ygrek/lib/neilbawd/toolbelt.f")
         if "только для n>0".encode() not in toolbelt:
             fail("toolbelt.f was not decoded as CP866")
+    kkv_path = "devel/~ygrek/lib/fun/kkv.f"
+    if kkv_path in present:
+        page = blob(kkv_path)
+        text = page.decode("utf-8")
+        if not text.startswith("\\ $Id: devel/~ygrek/lib/fun/kkv.f,v after-"):
+            fail("kkv.f did not expand $Id$")
+        if text.count("$Revision: after-") < 2:
+            fail("kkv.f did not expand both $Revision$ keywords")
+        if not re.search(r"\$Date: \d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} \$ SLITERAL", text):
+            fail("kkv.f did not expand $Date$")
+        for line in (
+            ": $Date: kkv-extract ; IMMEDIATE",
+            ": $Revision: kkv-extract ; IMMEDIATE",
+            ": $Id: kkv-extract ; IMMEDIATE",
+        ):
+            if line not in text:
+                fail("kkv.f rewrote a keyword definition")
+                break
+        revs = git(UTF8, "log", "--format=%H", "--", kkv_path).decode().split()
+        if len(revs) >= 2:
+            older = git(UTF8, "show", f"{revs[1]}:{kkv_path}")
+            if _rcs_values(page) != _rcs_values(older):
+                fail("kkv.f reused a different RCS value than the previous revision")
 
     for path in names:
         if _is_binary_ext(path):

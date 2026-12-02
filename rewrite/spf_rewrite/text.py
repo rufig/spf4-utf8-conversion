@@ -375,10 +375,29 @@ def rewrite_includes(text, paths, index=None):
     return text
 
 
-def expand_rcs(text, filename, when, author, short_hash):
-    text = re.sub(r"\$Date\$", f"$Date: {when} $", text, count=1)
-    ident = f"$Id: {filename},v {short_hash} {when} {author} Exp $"
-    text = re.sub(r"\$Id\$", ident, text, count=1)
+_RCS_BARE = {
+    "Date": re.compile(r"\$Date\$"),
+    "Revision": re.compile(r"\$Revision\$"),
+    "Id": re.compile(r"\$Id\$"),
+}
+_RCS_EXPANDED = {
+    "Date": re.compile(r"\$Date: [^\n$]*\$"),
+    "Revision": re.compile(r"\$Revision: [^\n$]*\$"),
+    "Id": re.compile(r"\$Id: [^\n$]*\$"),
+}
+
+
+def expand_rcs(text, filename, when, author, short_hash, previous=""):
+    """Expand every bare keyword. Reuse the parent's first value when it has one."""
+    fresh = {
+        "Date": f"$Date: {when} $",
+        "Revision": f"$Revision: {short_hash} $",
+        "Id": f"$Id: {filename},v {short_hash} {when} {author} Exp $",
+    }
+    for name, bare in _RCS_BARE.items():
+        found = _RCS_EXPANDED[name].search(previous or "")
+        value = found.group(0) if found else fresh[name]
+        text = bare.sub(value, text)
     return text
 
 

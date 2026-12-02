@@ -21,13 +21,13 @@ rewrite/
 
 ## One transform, two drivers
 
-`Engine.transform_tree` is the only place a tree is rewritten. It receives the full source tree of one commit, as path, blob id, and mode, plus the author date, the author name, and the rewritten first-parent stamp. It returns the desired tree and the rename pairs for that commit.
+`Engine.transform_tree` is the only place a tree is rewritten. It receives the full source tree of one commit, as path, blob id, and mode, plus the author date, the author name, the rewritten first-parent stamp, and the rewritten text of the first parent. It returns the desired tree and the rename pairs for that commit.
 
 `rewrite_history.py` and `import_forward.py` both call it. A later source commit is transformed the same way as a commit inside the history rewrite, over the whole tree of that commit.
 
 The path stage runs first, on the whole tree: prefix moves, removals, archive unpack, directory and file renames, then a stop when two files would land on one path. Content runs on each surviving file. Decoding is cached by source blob id and path, and the cache stores the text before include operands and RCS keywords are expanded. Those two edits depend on the commit, so the same source blob can expand differently in two commits. Include lookup uses one path index built for that tree.
 
-Symlinks are copied unchanged. A binary classification is copied unchanged. Text is decoded, then declarations and line endings are applied, then include operands, then the first bare RCS keywords.
+Symlinks are copied unchanged. A binary classification is copied unchanged. Text is decoded, then declarations and line endings are applied, then include operands, then every bare `$Date$`, `$Revision$`, and `$Id$`. A keyword whose rewritten parent already has an expansion reuses that parent's first value.
 
 The commit message is decoded in the same call's follow-up, then the rename pairs from that tree are applied to it. Author name, author email, author date, and committer date are left as they arrived.
 

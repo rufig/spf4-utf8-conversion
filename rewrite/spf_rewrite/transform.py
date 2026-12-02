@@ -55,8 +55,12 @@ class Engine:
             self.text_cache[key] = (kind, text)
         return self.text_cache[key]
 
-    def transform_tree(self, entries, when, author, parent_short):
-        """entries: path -> (blob_id, mode). Returns (path -> (bytes, mode), pairs, message is separate)."""
+    def transform_tree(self, entries, when, author, parent_short, parent_files=None):
+        """entries: path -> (blob_id, mode). Returns (path -> (bytes, mode), pairs).
+
+        parent_files maps a final path to the rewritten text of the first parent.
+        """
+        parent_files = parent_files or {}
         items = prepare_paths(self.lists, entries)
         for path in list(items):
             spec = self.lists.archives.get(path)
@@ -85,8 +89,10 @@ class Engine:
                 continue
             if "INCLUDE" in text or "REQUIRE" in text or 'S" ' in text:
                 text = rewrite_includes(text, paths, index)
-            if "$Date$" in text or "$Id$" in text:
-                text = expand_rcs(text, path, when, author, parent_short)
+            if "$Date$" in text or "$Revision$" in text or "$Id$" in text:
+                text = expand_rcs(
+                    text, path, when, author, parent_short, parent_files.get(path, ""),
+                )
             rendered[path] = (text.encode("utf-8"), mode)
         return rendered, pairs
 
