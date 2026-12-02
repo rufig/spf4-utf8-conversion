@@ -127,6 +127,7 @@ def check():
     for path in (
         "devel/~ac/lib/string/conv.f",
         "devel/~ac/lib/string/mime-decode.f",
+        "devel/~ac/lib/string/bregexp/bregexp.h",
         "devel/~ac/lib/win/com/samples/ForthGUID.txt",
         "devel/~ac/lib/win/com/samples/ForthGUID.bin",
         "devel/~ac/lib/str2.f",
@@ -180,6 +181,10 @@ def check():
         mime = blob("devel/~ac/lib/string/mime-decode.f")
         if "Это тема в кодировке koi8-r без mime-кодирования".encode() not in mime:
             fail("mime-decode.f lost the KOI8-R sentence")
+    if "devel/~ac/lib/string/bregexp/bregexp.h" in present:
+        header = blob("devel/~ac/lib/string/bregexp/bregexp.h")
+        if "Visual Basic からお使いのときは次のDeclare文を使ってください。".encode() not in header:
+            fail("bregexp.h was not decoded as SJIS-WIN")
     if "devel/~ac/lib/win/com/samples/ForthGUID.txt" in present:
         guid = blob("devel/~ac/lib/win/com/samples/ForthGUID.txt")
         if b"\0" in guid or not guid.decode("utf-8").startswith("{C6DFBA32"):

@@ -29,6 +29,7 @@ R10_PATHS = (
     r"regex:(?i)^src/spf_module\.f$",
     r"regex:(?i)^devel/~mlg/ScatColn/ScatteredColonDef\.html$",
     r"regex:(?i)(^|/)bregexp_dll\.htm$",
+    r"regex:(?i)(^|/)bregexp\.h$",
     r"regex:(?i)(^|/)forthguid\.txt$",
     r"regex:(?i)(^|/)forthguid\.bin$",
     r"regex:(?i)^devel/~ygrek/lib/linux/readline\.f$",
