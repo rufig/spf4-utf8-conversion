@@ -19,6 +19,7 @@ ENCA_OK: dict[EncaName, Charset] = {
     "ibm866": "cp866",
     "cp866": "cp866",
     "utf-8": "utf-8",
+    "iso-10646-ucs-2": "utf-16",
     "us-ascii": "ascii",
     "ascii": "ascii",
     "7bit ascii": "ascii",
