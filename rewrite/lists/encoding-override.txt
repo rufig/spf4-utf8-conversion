@@ -2,6 +2,7 @@ devel/~ac/lib/string/bregexp/BREGEXP.H	sjis-win
 devel/~ac/lib/string/bregexp/BREGEXP_DLL.htm	sjis-win
 devel/~mlg/ScatColn/ScatteredColonDef.html	cp1252
 devel/~clf/fsl/fsl_util.f	iso-8859-1
+tools/website/index.html	iso-8859-1
 devel/~ac/lib/win/com/samples/ForthGUID.txt	utf-16le
 devel/~ac/lib/string/CONV.F	cp1251
 devel/~ac/lib/win/mm/directshow.f	cp1251
