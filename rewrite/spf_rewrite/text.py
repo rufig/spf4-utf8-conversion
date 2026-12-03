@@ -33,7 +33,7 @@ SINGLE_BYTE: frozenset[Charset] = frozenset({"cp1251", "cp866", "cp1252", "iso-8
 
 CONV_LINE = re.compile(br'^CREATE (WIN|KOI) C"(.*)" ",\s*$')
 CHAR_CODE = re.compile(br"\[CHAR\][ \t]+([\x80-\xff])(?=\s|$)")
-INCLUDE_S = re.compile(r'(S" )([^"]*)("\s+(?:INCLUDED|INCLUDE)\b)')
+INCLUDE_S = re.compile(r'(S" )([^"]*)(")')
 INCLUDE_REQ = re.compile(r"(REQUIRE\s+\S+\s+)(\S+)")
 INCLUDE_INC = re.compile(r"(?<![\w-])(INCLUDE\s+)(\S+)")
 
@@ -336,7 +336,7 @@ def _absolute_operand(token: IncludeOperand) -> bool:
 
 
 def rewrite_includes(text: FileText, lists: Lists | None = None) -> FileText:
-    """Spell an operand when its path is one this rewrite stores."""
+    """Spell a path in REQUIRE, INCLUDE, or any S\" string when it is one this rewrite stores."""
     chosen = lists or Lists()
 
     def sub_token(token: IncludeOperand) -> IncludeOperand:

@@ -193,13 +193,13 @@ On `master`, lowercasing extensions and all-caps basenames does not make two pat
 
 ### Include operands
 
-`REQUIRE`, `INCLUDE`, and `INCLUDED` take a path. A path whose first directory name starts with `~` is rooted at `devel/` (`~ac/lib/str2.f` is `devel/~ac/lib/str2.f`). `INCLUDE` parses one name and calls `INCLUDED` (`lib/include/ansi.f`). The forms that are rewritten are:
+`REQUIRE`, `INCLUDE`, and any `S"` string take a path. A path whose first directory name starts with `~` is rooted at `devel/` (`~ac/lib/str2.f` is `devel/~ac/lib/str2.f`). `INCLUDE` parses one name and calls `INCLUDED` (`lib/include/ansi.f`). The forms that are rewritten are:
 
 - `REQUIRE <word> <path>`
 - `INCLUDE <path>`
-- `S" <path>" INCLUDED` and `S" <path>" INCLUDE`, where `S"` is followed by exactly one space, the classic Forth string literal
+- `S" <text>"`, where `S"` is followed by exactly one space, the classic Forth string literal. The text is a path operand whether or not `INCLUDED` follows the quote. `INCLUDE` takes the name that follows it; `INCLUDED` takes this preceding string.
 
-In those operands, including when the line is commented out, a relative path that resolves is written with `/`. An operand that does not resolve keeps the separators it was written with. An absolute path keeps the separators it was written with. A path is absolute when it names a Windows disk, as in `c:\tmp3\...` and `C:\Users\ac\...`, or when it begins with `\` or `/`. `S" src\win\spf_win_io.f" INCLUDED` becomes `S" src/win/spf_win_io.f" INCLUDED` because that stored path is one this rewrite stores. The space after `S"` stays that one space.
+In those operands, including when the line is commented out, a relative path that resolves is written with `/`. An operand that does not resolve keeps the separators it was written with. An absolute path keeps the separators it was written with. A path is absolute when it names a Windows disk, as in `c:\tmp3\...` and `C:\Users\ac\...`, or when it begins with `\` or `/`. `S" src\win\spf_win_io.f"` becomes `S" src/win/spf_win_io.f"` because that stored path is one this rewrite stores, with or without `INCLUDED` after the quote. The space after `S"` stays that one space.
 
 An include operand is rewritten when its path, after the prefix move and any explicit rename or `description` to `description.txt`, matches a path this rewrite stores, ignoring letter case. The match uses the spelling in `.git/spf4-utf8/ever-added-paths.txt`, written on the fresh clone from every added source path before the history rewrite. The scan reads path names only. An absolute path stays as written. A bare name stays one segment and matches only a file stored at that path. When the path is not in that list, the operand stays as written, separators and letter case included. A path the rules drop, such as a removal-list entry, stays as written. An operand does not stop the run. A file added in a later commit is already in the list, so an earlier operand is spelled in the commit that writes it.
 

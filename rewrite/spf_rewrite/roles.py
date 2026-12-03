@@ -32,7 +32,7 @@ Kind = str # "text" or "binary"
 Classified = tuple[Kind, FileText] | tuple[Kind, None] # ("text", decoded) or ("binary", None)
 ParentFiles = dict[NewPath, FileText] # stored path to rewritten text of the first parent
 
-IncludeOperand = str # path written in INCLUDE, REQUIRE, or S" ... INCLUDED
+IncludeOperand = str # path written in INCLUDE, REQUIRE, or an S" string literal
 
 StampRcs = str # YYYY/MM/DD HH:MM:SS written into a fresh $Date$ or $Id$
 AuthorName = str # author name copied from the commit
