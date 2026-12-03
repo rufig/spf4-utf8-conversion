@@ -60,7 +60,9 @@ from spf_rewrite.roles import (
     BlobBytes, BlobId, CommitId, DropMap, DropTarget, MapText, Mark, Mode, NewPath,
     OrigPath, ShortHash, SourceFiles, TreeMeta,
 )
-from spf_rewrite.rules import Lists, Stop
+from spf_rewrite.rules import (
+    Lists, Stop, collect_ever_added, ever_added_file, parse_added_log, write_ever_added,
+)
 from spf_rewrite.sourceguard import SOURCE, TARGET, TEST_DIR, refuse_write, target_maps
 from spf_rewrite.transform import Engine, content_id, stamp_from, tree_message
 
@@ -171,6 +173,14 @@ def main() -> None:
         ["git", "-C", str(dest), "ls-tree", "-r", "--name-only", "master"],
     ).decode("utf-8", "surrogateescape").splitlines()
     lists.set_tip_archives(tip)
+    added = git(dest, "log", "master", "--raw", "--diff-filter=A", "--format=", "--no-abbrev", "-z")
+    try:
+        ever_added = collect_ever_added(lists, parse_added_log(added.stdout))
+    except Stop as exc:
+        raise SystemExit(f"stopped while listing added paths: {exc}") from exc
+    added_file = ever_added_file(absolute_git_dir(dest))
+    write_ever_added(added_file, ever_added)
+    lists.set_ever_added(ever_added)
     blob_cache = {}
 
     def read_blob(oid: BlobId) -> BlobBytes:
@@ -319,6 +329,8 @@ def main() -> None:
     filt = fr.RepoFilter(args, commit_callback=callback)
     holder["filter"] = filt
     filt.run()
+    if not added_file.is_file():
+        write_ever_added(added_file, ever_added)
     singles = [reads for role, reads, planned in read_stats if planned == 1 and reads > 0]
     root = [(reads, planned) for role, reads, planned in read_stats if role == "root"]
     problems = []

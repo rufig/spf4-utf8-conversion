@@ -18,7 +18,7 @@ from spf_rewrite.roles import (
     AuthorDate, AuthorName, BlobBytes, BlobId, CommitId, CommitMap, Entries,
     MessageBytes, Mode, NewPath, OrigPath, TreeId, TreeMeta,
 )
-from spf_rewrite.rules import Lists, Stop
+from spf_rewrite.rules import Lists, Stop, ever_added_file, read_ever_added
 from spf_rewrite.sourceguard import SOURCE, TARGET, git_read, refuse_write, target_maps
 from spf_rewrite.transform import Delta, Engine, stamp_from, tree_message
 
@@ -236,6 +236,10 @@ def main() -> int:
     lists = Lists()
     tip = source_git("ls-tree", "-r", "--name-only", "master").decode("utf-8", "surrogateescape").splitlines()
     lists.set_tip_archives(tip)
+    added_file = ever_added_file(Path(git(mirror, "rev-parse", "--absolute-git-dir").stdout.decode().strip()))
+    if not added_file.is_file():
+        raise SystemExit(f"missing {added_file}")
+    lists.set_ever_added(read_ever_added(added_file))
     cache = {}
 
     def read_blob(oid: BlobId) -> BlobBytes:

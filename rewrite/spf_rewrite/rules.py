@@ -60,16 +60,20 @@ class Lists:
             dest = parts[2] if len(parts) > 2 else ""
             self.archives[path] = (action, dest)
         self.tip_archives: set[OrigPath] = set()
-        self.case_dirs: dict[FoldedPath, NewPath] = {}
-        self.case_files: dict[FoldedPath, NewPath] = {}
-        for line in _lines("case-spelling.txt"):
-            if line.endswith("/"):
-                self.case_dirs[line.casefold()] = line
-            else:
-                self.case_files[line.casefold()] = line
+        self.ever_added: dict[FoldedPath, NewPath] = {}
 
     def set_tip_archives(self, paths: Iterable[OrigPath]) -> None:
         self.tip_archives = {p for p in paths if is_archive(p)}
+
+    def set_ever_added(self, paths: Iterable[NewPath]) -> None:
+        """Stored paths of every file this rewrite keeps. The key is the casefold."""
+        found: dict[FoldedPath, NewPath] = {}
+        for path in paths:
+            previous = found.get(path.casefold())
+            if previous is not None and previous != path:
+                raise Stop(f"stored paths differ only by letter case: {previous} and {path}")
+            found[path.casefold()] = path
+        self.ever_added = found
 
 
 def is_archive(path: OrigPath) -> bool:
@@ -105,24 +109,6 @@ def _apply_prefix(path: OrigPath, old: OrigPath, new: NewPath) -> NewPath | None
 def _all_caps_component(name: Component) -> bool:
     letters = [c for c in name if c.isalpha()]
     return bool(letters) and all(c.isupper() for c in letters)
-
-
-def _apply_case_spelling(lists: Lists, path: OrigPath) -> tuple[NewPath, bool]:
-    """Stored spelling from the case list. The bool is true when a file line matches."""
-    recorded_file = lists.case_files.get(path.casefold())
-    if recorded_file is not None:
-        return recorded_file, True
-    parts = path.split("/")
-    spelled = parts[:]
-    for index_at in range(1, len(parts)):
-        prefix = "/".join(parts[:index_at]) + "/"
-        recorded = lists.case_dirs.get(prefix.casefold())
-        if recorded is None:
-            continue
-        listed = recorded.rstrip("/").split("/")
-        if len(listed) == index_at:
-            spelled[:index_at] = listed
-    return "/".join(spelled), False
 
 
 def _rename_basename(lists: Lists, path: OrigPath, base: Component) -> Component:
@@ -195,7 +181,7 @@ def stored_name(lists: Lists, path: OrigPath) -> NewPath:
         if not _all_caps_component(part):
             continue
         prefix = "/".join(parts[: index_at + 1]) + "/"
-        if prefix in lists.stay or prefix.casefold() in lists.case_dirs:
+        if prefix in lists.stay:
             continue
         raise Stop(f"all-caps directory is not on the rename or stay list: {new}")
     if new in lists.frozen:
@@ -203,13 +189,9 @@ def stored_name(lists: Lists, path: OrigPath) -> NewPath:
     elif new in lists.explicit:
         final = lists.explicit[new]
     else:
-        cased, file_hit = _apply_case_spelling(lists, new)
-        if file_hit:
-            final = cased
-        else:
-            parent, _, base = cased.rpartition("/")
-            base = _rename_basename(lists, new, base)
-            final = f"{parent}/{base}" if parent else base
+        parent, _, base = new.rpartition("/")
+        base = _rename_basename(lists, new, base)
+        final = f"{parent}/{base}" if parent else base
     return final
 
 
@@ -218,15 +200,79 @@ def normalized_stored(lists: Lists, path: OrigPath) -> NewPath:
     return stored_name(lists, forced_relocate(path))
 
 
-def operand_spelling(lists: Lists, path: OrigPath, origin: Iterable[OrigPath]) -> NewPath | None:
-    """Stored spelling of an include operand, or None when the path is dropped or would stop."""
-    moved = relocate(path, origin)
-    if moved is None or _removed(lists, moved):
+def operand_lookup(lists: Lists, path: OrigPath) -> NewPath | None:
+    """Stored spelling of an include operand, or None when that path was never stored.
+
+    Letter case is ignored. An all-caps directory in the operand does not stop the run.
+    """
+    moved = forced_relocate(path)
+    if _removed(lists, path) or _removed(lists, moved) or is_exe_dll(moved) or is_archive(moved):
         return None
-    try:
-        return stored_name(lists, moved)
-    except Stop:
-        return None
+    new = moved
+    for old, dest in lists.dir_renames:
+        hit = _apply_prefix(new, old, dest)
+        if hit is not None:
+            new = hit
+    explicit = next((dest for old, dest in lists.explicit.items() if old.casefold() == new.casefold()), None)
+    if explicit is not None:
+        new = explicit
+    else:
+        parent, _, base = new.rpartition("/")
+        if base.casefold() == "description" and "." not in base:
+            base = "description.txt"
+            new = f"{parent}/{base}" if parent else base
+    return lists.ever_added.get(new.casefold())
+
+
+def parse_added_log(raw: bytes) -> list[tuple[OrigPath, BlobId]]:
+    """Path and blob id from `git log --raw -z --diff-filter=A --format= --no-abbrev`."""
+    parts = raw.split(b"\0")
+    records = []
+    index = 0
+    while index + 1 < len(parts):
+        header, path = parts[index], parts[index + 1]
+        index += 2
+        if not header or not path:
+            continue
+        fields = header.split()
+        if len(fields) < 5 or not fields[4].startswith(b"A"):
+            continue
+        records.append((path.decode("utf-8", "surrogateescape"), fields[3].decode("ascii")))
+    return records
+
+
+def collect_ever_added(lists: Lists, records: Iterable[tuple[OrigPath, BlobId]]) -> list[NewPath]:
+    """Stored path of each added source path. The scan reads names only, not blob bodies."""
+    stored: dict[FoldedPath, NewPath] = {}
+    for path, blob in records:
+        if blob == EMPTY_BLOB:
+            continue
+        moved = forced_relocate(path)
+        if _removed(lists, path) or _removed(lists, moved):
+            continue
+        if is_exe_dll(path) or is_exe_dll(moved) or is_archive(path) or is_archive(moved):
+            continue
+        final = stored_name(lists, moved)
+        previous = stored.get(final.casefold())
+        if previous is not None and previous != final:
+            raise Stop(f"stored paths differ only by letter case: {previous} and {final}")
+        stored[final.casefold()] = final
+    return sorted(stored.values())
+
+
+def ever_added_file(git_dir: Path) -> Path:
+    return git_dir / "spf4-utf8" / "ever-added-paths.txt"
+
+
+def write_ever_added(path: Path, names: Iterable[NewPath]) -> None:
+    lines = list(names)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8", errors="surrogateescape")
+
+
+def read_ever_added(path: Path) -> list[NewPath]:
+    text = path.read_text(encoding="utf-8", errors="surrogateescape")
+    return [line for line in text.splitlines() if line]
 
 
 def message_spelling(lists: Lists, path: OrigPath) -> NewPath | None:

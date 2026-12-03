@@ -99,7 +99,7 @@ class Engine:
                 items[dest] = (marker, mode)
         return finish_paths(self.lists, items)
 
-    def _render(self, path: NewPath, blob_id: BlobRef, mode: Mode, when: StampRcs, author: AuthorName, parent_short: ShortHash, previous: FileText, present: set[NewPath], origin: set[OrigPath]) -> tuple[BlobBytes, Mode, FileText | None]:
+    def _render(self, path: NewPath, blob_id: BlobRef, mode: Mode, when: StampRcs, author: AuthorName, parent_short: ShortHash, previous: FileText) -> tuple[BlobBytes, Mode, FileText | None]:
         data = self.load(blob_id)
         if mode.startswith("120"):
             return data, mode, None
@@ -107,7 +107,7 @@ class Engine:
         if kind == "binary" or text is None:
             return data, mode, None
         if "INCLUDE" in text or "REQUIRE" in text or 'S" ' in text:
-            text = rewrite_includes(text, self.lists, present, origin)
+            text = rewrite_includes(text, self.lists)
         if "$Date$" in text or "$Revision$" in text or "$Id$" in text:
             # Parent text is keyed by the stored path. A rename finds none
             # at the new path, so each bare keyword is expanded fresh and
@@ -244,12 +244,11 @@ class Engine:
                 if live:
                     raise Stop(f"path collision: {source_path} and {live[0]} both become {stored}")
 
-        present = set(parent_meta) | {stored for _source, stored, _blob, _mode, _origin in planned}
         rendered: Rendered = {}
         for source_path, stored, blob, mode, origin in planned:
             data, out_mode, text = self._render(
                 stored, blob, mode, when, author, parent_short,
-                parent_texts.get(stored, ""), present, origin_paths,
+                parent_texts.get(stored, ""),
             )
             previous = parent_meta.get(stored)
             meta[stored] = (out_mode, content_id(data), origin)

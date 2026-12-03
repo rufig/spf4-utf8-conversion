@@ -9,7 +9,7 @@ from .roles import (
     IncludeOperand, MessageBytes, MessageText, NewPath, OrigPath,
     ShortHash, SourceLine, StampRcs,
 )
-from .rules import Lists, Stop, _rename_basename, is_archive, message_spelling, operand_spelling
+from .rules import Lists, Stop, _rename_basename, is_archive, message_spelling, operand_lookup
 
 ENCA_OK: dict[EncaName, Charset] = {
     "windows-1251": "cp1251",
@@ -324,63 +324,9 @@ def _absolute_operand(token: IncludeOperand) -> bool:
     return token.startswith(("\\", "/"))
 
 
-def _repo_operand(token: IncludeOperand) -> str | None:
-    """Repository path of a relative operand, or None when the letters stay."""
-    raw = token.replace("\\", "/")
-    if not raw or raw.startswith(("http://", "https://")):
-        return None
-    if _absolute_operand(token):
-        return None
-    # A bare name does not say which repository file it names.
-    if "/" not in raw:
-        return None
-    if raw.startswith("~"):
-        return "devel/" + raw
-    return raw
-
-
-def include_operands(text: FileText) -> list[IncludeOperand]:
-    """Path tokens of INCLUDE, REQUIRE, and S\" ... INCLUDED."""
-    found = [match.group(2) for match in INCLUDE_S.finditer(text)]
-    found.extend(match.group(2) for match in INCLUDE_REQ.finditer(text))
-    found.extend(match.group(2) for match in INCLUDE_INC.finditer(text))
-    return found
-
-
-def case_spellings(paths: set[NewPath], operands: list[IncludeOperand]) -> list[NewPath]:
-    """Stored paths whose tip operand differs in letter case.
-
-    A directory line ends with `/`. A file line is the whole stored path.
-    The returned list is sorted.
-    """
-    index = {path.casefold(): path for path in paths}
-    listed: set[NewPath] = set()
-    for token in operands:
-        repo = _repo_operand(token)
-        if repo is None:
-            continue
-        found = index.get(repo.casefold())
-        if found is None:
-            continue
-        written = repo.split("/")
-        stored = found.split("/")
-        if len(written) != len(stored):
-            continue
-        for index_at, (old, new) in enumerate(zip(written, stored)):
-            if old == new:
-                continue
-            if index_at == len(stored) - 1:
-                listed.add(found)
-            else:
-                listed.add("/".join(stored[: index_at + 1]) + "/")
-    return sorted(listed)
-
-
-def rewrite_includes(text: FileText, lists: Lists | None = None, present: set[NewPath] | None = None, origin: set[OrigPath] | None = None) -> FileText:
-    """Spell an operand when its normalized path is in the target or added by this commit."""
+def rewrite_includes(text: FileText, lists: Lists | None = None) -> FileText:
+    """Spell an operand when its path is one this rewrite stores."""
     chosen = lists or Lists()
-    found = present or set()
-    source_paths = origin or set()
 
     def sub_token(token: IncludeOperand) -> IncludeOperand:
         if _absolute_operand(token):
@@ -390,8 +336,8 @@ def rewrite_includes(text: FileText, lists: Lists | None = None, present: set[Ne
             return token
         tilde = raw.startswith("~")
         repo = "devel/" + raw if tilde else raw
-        stored = operand_spelling(chosen, repo, source_paths)
-        if stored is None or stored not in found:
+        stored = operand_lookup(chosen, repo)
+        if stored is None or ("/" not in raw and "/" in stored):
             return token
         if tilde and stored.startswith("devel/"):
             stored = stored[len("devel/"):]
