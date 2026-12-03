@@ -6,8 +6,6 @@ OrigPath = str # path in the source repository
 NewPath = str # path stored after the rename
 FoldedPath = str # casefold for a full repo path
 FoldedBase = str # casefold of a basename only
-FoldedIndex = dict[FoldedPath, NewPath]
-PathIndex = FoldedIndex # casefold of a repository path to its stored spelling
 Component = str # one path component, a directory name or a basename
 
 BlobId = str # 40 hex object id of a git blob
@@ -33,7 +31,6 @@ Classified = tuple[Kind, FileText] | tuple[Kind, None] # ("text", decoded) or ("
 ParentFiles = dict[NewPath, FileText] # stored path to rewritten text of the first parent
 
 IncludeOperand = str # path written in INCLUDE, REQUIRE, or S" ... INCLUDED
-Lookup = tuple[NewPath, bool] # stored path, and whether the operand keeps its leading tilde
 
 StampRcs = str # YYYY/MM/DD HH:MM:SS written into a fresh $Date$ or $Id$
 AuthorName = str # author name copied from the commit

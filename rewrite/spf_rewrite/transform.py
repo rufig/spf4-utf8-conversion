@@ -7,13 +7,12 @@ from pathlib import Path
 
 from .roles import (
     AuthorDate, AuthorName, BlobBytes, BlobId, BlobReader, BlobRef, Classified,
-    Entries, FoldedPath, MessageBytes, MessageText, NewPath, OrigPath,
+    Entries, Finished, FoldedPath, MessageBytes, MessageText, NewPath, OrigPath,
     ParentFiles, Rendered, RenamePath, ShortHash, StampRcs,
 )
 from .rules import Lists, Stop, finish_paths, is_archive, prepare_paths
 from .text import (
-    author_stamp_rcs, build_path_index, classify_bytes, expand_rcs, rewrite_includes,
-    rewrite_message,
+    author_stamp_rcs, classify_bytes, expand_rcs, rewrite_includes, rewrite_message,
 )
 
 class Engine:
@@ -60,12 +59,8 @@ class Engine:
             self.text_cache[key] = (kind, text)
         return self.text_cache[key]
 
-    def transform_tree(self, entries: Entries, when: StampRcs, author: AuthorName, parent_short: ShortHash, parent_files: ParentFiles | None = None) -> tuple[Rendered, list[RenamePath]]:
-        """entries: path -> (blob_id, mode). Returns (path -> (bytes, mode), pairs).
-
-        parent_files maps a final path to the rewritten text of the first parent.
-        """
-        parent_files = parent_files or {}
+    def prepare_tree(self, entries: Entries) -> tuple[Finished, list[RenamePath]]:
+        """Prefix moves, unpack, and renames. The result is the stored tree."""
         items = prepare_paths(self.lists, entries)
         for path in list(items):
             spec = self.lists.archives.get(path)
@@ -79,10 +74,16 @@ class Engine:
                     raise Stop(f"unpacked file collides with {dest}")
                 marker = ("raw", payload)
                 items[dest] = (marker, mode)
-        finished, pairs = finish_paths(self.lists, items)
-        paths = set(finished)
+        return finish_paths(self.lists, items)
+
+    def transform_tree(self, entries: Entries, when: StampRcs, author: AuthorName, parent_short: ShortHash, parent_files: ParentFiles | None = None) -> tuple[Rendered, list[RenamePath]]:
+        """entries: path -> (blob_id, mode). Returns (path -> (bytes, mode), pairs).
+
+        parent_files maps a final path to the rewritten text of the first parent.
+        """
+        parent_files = parent_files or {}
+        finished, pairs = self.prepare_tree(entries)
         rendered = {}
-        index = build_path_index(paths)
         for path, (blob_id, mode) in finished.items():
             data = self.load(blob_id)
             if mode.startswith("120"):
@@ -93,7 +94,7 @@ class Engine:
                 rendered[path] = (data, mode)
                 continue
             if "INCLUDE" in text or "REQUIRE" in text or 'S" ' in text:
-                text = rewrite_includes(text, paths, index)
+                text = rewrite_includes(text, self.lists)
             if "$Date$" in text or "$Revision$" in text or "$Id$" in text:
                 # Parent text is keyed by the stored path. A rename finds none
                 # at the new path, so each bare keyword is expanded fresh and

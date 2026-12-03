@@ -60,6 +60,13 @@ class Lists:
             dest = parts[2] if len(parts) > 2 else ""
             self.archives[path] = (action, dest)
         self.tip_archives: set[OrigPath] = set()
+        self.case_dirs: dict[FoldedPath, NewPath] = {}
+        self.case_files: dict[FoldedPath, NewPath] = {}
+        for line in _lines("case-spelling.txt"):
+            if line.endswith("/"):
+                self.case_dirs[line.casefold()] = line
+            else:
+                self.case_files[line.casefold()] = line
 
     def set_tip_archives(self, paths: Iterable[OrigPath]) -> None:
         self.tip_archives = {p for p in paths if is_archive(p)}

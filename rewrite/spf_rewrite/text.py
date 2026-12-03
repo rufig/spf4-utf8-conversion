@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from .roles import (
     AuthorDate, AuthorName, BlobBytes, Charset, Classified, EncaName, FileText,
-    IncludeOperand, Lookup, MessageBytes, MessageText, NewPath, OrigPath, PathIndex,
+    IncludeOperand, MessageBytes, MessageText, NewPath, OrigPath,
     RenamePath, ShortHash, SourceLine, StampRcs,
 )
 from .rules import Lists, Stop, is_archive
@@ -317,10 +317,6 @@ def _encoding_exception(path: OrigPath) -> bool:
     )
 
 
-def build_path_index(paths: set[NewPath]) -> PathIndex:
-    return {path.casefold(): path for path in paths}
-
-
 def _absolute_operand(token: IncludeOperand) -> bool:
     """A Windows disk path, or a path that starts at the filesystem root."""
     if re.match(r"^[A-Za-z]:[\\/]", token):
@@ -328,50 +324,95 @@ def _absolute_operand(token: IncludeOperand) -> bool:
     return token.startswith(("\\", "/"))
 
 
-def _lookup(token: IncludeOperand, index: PathIndex) -> Lookup | None:
+def _repo_operand(token: IncludeOperand) -> str | None:
+    """Repository path of a relative operand, or None when the letters stay."""
     raw = token.replace("\\", "/")
     if not raw or raw.startswith(("http://", "https://")):
+        return None
+    if _absolute_operand(token):
         return None
     # A bare name does not say which repository file it names.
     if "/" not in raw:
         return None
-    repo = "devel/" + raw if raw.split("/", 1)[0].startswith("~") else raw
-    found = index.get(repo.casefold())
-    if found is None:
-        return None
-    return found, raw.startswith("~") or raw.split("/", 1)[0].startswith("~")
+    if raw.startswith("~"):
+        return "devel/" + raw
+    return raw
 
 
 def _segment_count(token: str) -> int:
     return len(token.replace("\\", "/").split("/"))
 
 
-def _spell(found: NewPath, keep_tilde: bool) -> IncludeOperand:
-    if keep_tilde and found.startswith("devel/"):
-        return found[len("devel/"):]
+def include_operands(text: FileText) -> list[IncludeOperand]:
+    """Path tokens of INCLUDE, REQUIRE, and S\" ... INCLUDED."""
+    found = [match.group(2) for match in INCLUDE_S.finditer(text)]
+    found.extend(match.group(2) for match in INCLUDE_REQ.finditer(text))
+    found.extend(match.group(2) for match in INCLUDE_INC.finditer(text))
     return found
 
 
-def rewrite_includes(text: FileText, paths: set[NewPath], index: PathIndex | None = None) -> FileText:
-    index = index or build_path_index(paths)
+def case_spellings(paths: set[NewPath], operands: list[IncludeOperand]) -> list[NewPath]:
+    """Stored paths whose tip operand differs in letter case.
 
-    def sub_token(token: IncludeOperand, keep_body: bool) -> IncludeOperand:
+    A directory line ends with `/`. A file line is the whole stored path.
+    The returned list is sorted.
+    """
+    index = {path.casefold(): path for path in paths}
+    listed: set[NewPath] = set()
+    for token in operands:
+        repo = _repo_operand(token)
+        if repo is None:
+            continue
+        found = index.get(repo.casefold())
+        if found is None:
+            continue
+        written = repo.split("/")
+        stored = found.split("/")
+        if len(written) != len(stored):
+            continue
+        for index_at, (old, new) in enumerate(zip(written, stored)):
+            if old == new:
+                continue
+            if index_at == len(stored) - 1:
+                listed.add(found)
+            else:
+                listed.add("/".join(stored[: index_at + 1]) + "/")
+    return sorted(listed)
+
+
+def rewrite_includes(text: FileText, lists: Lists | None = None) -> FileText:
+    """Spell relative operands from the tip case list, not from this commit."""
+    chosen = lists or Lists()
+
+    def sub_token(token: IncludeOperand) -> IncludeOperand:
         if _absolute_operand(token):
             return token
-        looked = _lookup(token, index)
-        if looked is None:
+        repo = _repo_operand(token)
+        if repo is None:
             return token.replace("\\", "/")
-        found, tilde = looked
-        spelled = _spell(found, tilde or token.replace("\\", "/").startswith("~"))
-        if _segment_count(spelled) != _segment_count(token):
+        parts = repo.split("/")
+        spelled = parts[:]
+        for index_at in range(1, len(parts)):
+            prefix = "/".join(parts[:index_at]) + "/"
+            recorded = chosen.case_dirs.get(prefix.casefold())
+            if recorded:
+                spelled[:index_at] = recorded.rstrip("/").split("/")
+        recorded_file = chosen.case_files.get(repo.casefold())
+        if recorded_file:
+            spelled = recorded_file.split("/")
+        result = "/".join(spelled)
+        raw = token.replace("\\", "/")
+        if raw.startswith("~") and result.startswith("devel/"):
+            result = result[len("devel/"):]
+        if _segment_count(result) != _segment_count(token):
             return token.replace("\\", "/")
-        return spelled
+        return result
 
     def s_repl(match: re.Match[str]) -> str:
-        return match.group(1) + sub_token(match.group(2), True) + match.group(3)
+        return match.group(1) + sub_token(match.group(2)) + match.group(3)
 
     def req_repl(match: re.Match[str]) -> str:
-        return match.group(1) + sub_token(match.group(2), False)
+        return match.group(1) + sub_token(match.group(2))
 
     text = INCLUDE_S.sub(s_repl, text)
     text = INCLUDE_REQ.sub(req_repl, text)

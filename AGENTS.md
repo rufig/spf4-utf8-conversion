@@ -5,9 +5,10 @@ This repository builds a UTF-8 mirror of [rufig/spf](https://github.com/rufig/sp
 - [docs/requirements.md](docs/requirements.md) — the rules.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how `rewrite/` applies those rules.
 
-The rewritten clone defaults to `/tmp/spf4-utf8`. Test scratch defaults to `/tmp/spf4-utf8.test`. Classify `master` before rewriting history. `git-filter-repo` writes only to the fresh clone, with both `--source` and `--target` set to that clone.
+The rewritten clone defaults to `/tmp/spf4-utf8`. Test scratch defaults to `/tmp/spf4-utf8.test`. Check the case-spelling list against the source tip, then classify `master`, before rewriting history. `git-filter-repo` writes only to the fresh clone, with both `--source` and `--target` set to that clone.
 
 ```
+python3 rewrite/scan_case.py --check
 python3 rewrite/classify_blobs.py
 python3 rewrite/rewrite_history.py
 python3 rewrite/check_fixtures.py
