@@ -21,6 +21,7 @@ devel/~ygrek/prog/sci/main.f	cp1251
 devel/~yz/lib/bindata.f	cp1251
 lib/ext/uppercase.f	cp1251
 devel/~ac/lib/string/uppercase.f	cp1251
+docs/papers/intro.en.md	cp1251
 devel/~ac/lib/win/com/samples/dotnet.f	cp866
 devel/~micro/lib/literal.f	cp866
 devel/~micro/lib/_oldlib/LITERAL.F	cp866
