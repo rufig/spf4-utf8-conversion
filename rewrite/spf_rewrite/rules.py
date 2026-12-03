@@ -51,7 +51,7 @@ class Lists:
             old, new = line.split("\t")
             pairs.append((old, new))
         self.dir_renames: list[RenamePath] = sorted(pairs, key=lambda pair: len(pair[0]), reverse=True)
-        self.stay: set[Component] = set(_lines("directory-stay.txt"))
+        self.stay: set[OrigPath] = set(_lines("directory-stay.txt"))
         self.frozen: set[OrigPath] = set(_lines("frozen-names.txt"))
         self.archives: dict[OrigPath, tuple[ArchiveAction, str]] = {}
         for line in _lines("archives.txt"):
@@ -195,10 +195,10 @@ def finish_paths(lists: Lists, items: TreeItems) -> tuple[Finished, list[RenameP
                 new = hit
         parts = new.split("/")
         for index_at, part in enumerate(parts[:-1]):
-            if not _all_caps_component(part) or part in lists.stay:
+            if not _all_caps_component(part):
                 continue
             prefix = "/".join(parts[: index_at + 1]) + "/"
-            if prefix.casefold() in lists.case_dirs:
+            if prefix in lists.stay or prefix.casefold() in lists.case_dirs:
                 continue
             raise Stop(f"all-caps directory is not on the rename or stay list: {new}")
         if new in lists.frozen:

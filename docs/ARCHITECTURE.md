@@ -55,7 +55,7 @@ The files in `rewrite/lists/` are the record of decisions already made. A line t
 | `encoding-override.txt` | Charset that wins over `enca` for that path |
 | `binary.txt` | Paths copied unchanged |
 | `explicit-renames.txt` | One old path and its new path |
-| `directory-renames.txt`, `directory-stay.txt` | Directory prefixes that change, and all-caps names that stay |
+| `directory-renames.txt`, `directory-stay.txt` | Directory prefixes that change, and all-caps directory paths that stay |
 | `frozen-names.txt` | Paths whose spelling is left as stored |
 | `case-spelling.txt` | Stored spelling of a file, or of a directory prefix, when no other list decides the path. The same lines spell include operands. A directory line ends with `/`. The first line is `# tip` and the source tip hash |
 
