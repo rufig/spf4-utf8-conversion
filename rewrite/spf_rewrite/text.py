@@ -103,6 +103,11 @@ def _is_utf8(data: BlobBytes) -> bool:
     return True
 
 
+def _only_curly_quotes(data: BlobBytes) -> bool:
+    """True when every byte at or above 0x80 is 0x91 or 0x92."""
+    return any(byte >= 128 for byte in data) and all(byte < 128 or byte in (0x91, 0x92) for byte in data)
+
+
 def classify_bytes(lists: Lists, path: OrigPath, data: BlobBytes) -> Classified:
     """Return ('binary', None) or ('text', unicode) or raise Stop."""
     folded = path.casefold()
@@ -117,8 +122,12 @@ def classify_bytes(lists: Lists, path: OrigPath, data: BlobBytes) -> Classified:
         return "text", _decode_text(path, data, "ascii")
     name = enca_name(data)
     if name not in ENCA_OK:
-        raise Stop(f"unclassified encoding {name!r}: {path}")
-    charset = ENCA_OK[name]
+        if _only_curly_quotes(data):
+            charset = "cp1252"
+        else:
+            raise Stop(f"unclassified encoding {name!r}: {path}")
+    else:
+        charset = ENCA_OK[name]
     if charset == "utf-8":
         try:
             data.decode("utf-8")
