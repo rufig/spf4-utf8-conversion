@@ -88,7 +88,25 @@ def _is_binary_ext(path: OrigPath) -> bool:
     ))
 
 
+_BMP_DIB = frozenset({12, 40, 52, 56, 64, 108, 124})
+
+
+def _is_bmp(data: BlobBytes) -> bool:
+    """Windows bitmap. `BM` alone is not enough: the reserved field is zero and the DIB size is a known header."""
+    if len(data) < 18 or not data.startswith(b"BM"):
+        return False
+    if data[6:10] != b"\x00\x00\x00\x00":
+        return False
+    offset = int.from_bytes(data[10:14], "little")
+    if offset < 14 or offset > len(data):
+        return False
+    dib = int.from_bytes(data[14:18], "little")
+    return dib in _BMP_DIB
+
+
 def _is_binary_magic(data: BlobBytes) -> bool:
+    if _is_bmp(data):
+        return True
     return data.startswith((
         b"\x89PNG", b"GIF8", b"\xff\xd8\xff", b"%PDF", b"PK\x03\x04",
         b"Rar!", b"\xd0\xcf\x11\xe0", b"MZ", b"\x7fELF", b"\x1f\x8b",
