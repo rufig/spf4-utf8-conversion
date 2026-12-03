@@ -93,7 +93,7 @@ def clone_for_rewrite(dest: Path, force: bool = False) -> None:
             raise SystemExit(f"refusing to reuse {dest}; remove it or pass --force")
         shutil.rmtree(dest)
     subprocess.run(
-        ["git", "clone", "--no-local", str(SOURCE), str(dest)],
+        ["git", "clone", "--no-local", "--branch", "master", "--single-branch", str(SOURCE), str(dest)],
         check=True,
     )
     if absolute_git_dir(dest) == absolute_git_dir(ROOT):

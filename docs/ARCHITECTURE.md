@@ -66,7 +66,7 @@ An archive at the tip with no line stops. An archive absent from the tip with no
 
 `rewrite_history.py` then:
 
-1. Clones the source with `git clone --no-local` into the target directory. The default is `/tmp/spf4-utf8` (`SPF_REWRITE_DEST`). An existing target is refused. The clone's git directory must be neither this repository nor the source repository.
+1. Clones `master` with `git clone --no-local --branch master --single-branch` into the target directory. The default is `/tmp/spf4-utf8` (`SPF_REWRITE_DEST`). An existing target is refused. The source `HEAD` is not used, so a detached checkout of the source is left behind. The clone's git directory must be neither this repository nor the source repository.
 2. Deletes branches other than `master`, and tags whose commits are not ancestors of `master`.
 3. Lists every added path on that clone with `git log --raw --diff-filter=A` and writes `.git/spf4-utf8/ever-added-paths.txt`. The scan reads path names and the blob id already on the log line. It skips an empty blob, a removal-list path, an `.exe` or `.dll`, and an archive. Each remaining path is stored with the path rules, and two source paths that land on one stored path contribute that path once. An all-caps directory that is not in `directory-stay.txt` and not covered by `directory-renames.txt` stops the scan before any commit is rewritten.
 4. Runs `git-filter-repo` with `--source` and `--target` both set to that clone, plus `--force`, `--quiet`, `--prune-empty=always`, and `--preserve-commit-hashes`. Passing both directories keeps the write on the clone. If that run removes the added-path file, the driver writes it again from the same list.
