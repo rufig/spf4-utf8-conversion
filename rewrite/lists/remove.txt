@@ -1,4 +1,5 @@
 CVSROOT/
+devel/~ac/lib/tools/sample_winapi_list.txt
 devel/~ac/lib/string/bregexp/BREGEXP.DLL
 devel/~ac/lib/string/spf_regexp.zip
 ZLIB.DLL
