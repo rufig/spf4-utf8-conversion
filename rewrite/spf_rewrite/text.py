@@ -29,9 +29,10 @@ CHAR_PATHS: tuple[OrigPath, ...] = (
     "lib/ext/uppercase.f",
     "devel/~ac/lib/string/uppercase.f",
 )
+SINGLE_BYTE: frozenset[Charset] = frozenset({"cp1251", "cp866", "cp1252", "iso-8859-1"})
 
 CONV_LINE = re.compile(br'^CREATE (WIN|KOI) C"(.*)" ",\s*$')
-CHAR_CODE = re.compile(br"\[CHAR\][ \t]+([\x80-\xff])")
+CHAR_CODE = re.compile(br"\[CHAR\][ \t]+([\x80-\xff])(?=\s|$)")
 INCLUDE_S = re.compile(r'(S" )([^"]*)("\s+(?:INCLUDED|INCLUDE)\b)')
 INCLUDE_REQ = re.compile(r"(REQUIRE\s+\S+\s+)(\S+)")
 INCLUDE_INC = re.compile(r"(?<![\w-])(INCLUDE\s+)(\S+)")
@@ -94,11 +95,21 @@ def _is_binary_magic(data: BlobBytes) -> bool:
     ))
 
 
+def _is_utf8(data: BlobBytes) -> bool:
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def classify_bytes(lists: Lists, path: OrigPath, data: BlobBytes) -> Classified:
     """Return ('binary', None) or ('text', unicode) or raise Stop."""
     folded = path.casefold()
     override = lists.override.get(folded)
     if override:
+        if override in SINGLE_BYTE and _is_utf8(data):
+            override = "utf-8"
         return "text", _decode_text(path, data, override)
     if folded in lists.binary or _is_binary_ext(path) or _is_binary_magic(data) or is_archive(path):
         return "binary", None
@@ -162,8 +173,8 @@ def _conv_tables(data: BlobBytes) -> FileText | None:
     return "\n".join(pieces) + ("\n" if data.endswith(b"\n") else "")
 
 
-def _char_codes(path: OrigPath, data: BlobBytes) -> BlobBytes:
-    if path not in CHAR_PATHS:
+def _char_codes(path: OrigPath, data: BlobBytes, charset: Charset) -> BlobBytes:
+    if path not in CHAR_PATHS or charset not in SINGLE_BYTE:
         return data
     out = []
     for line in data.splitlines(keepends=True):
@@ -191,7 +202,7 @@ def _mime_line(line: SourceLine) -> FileText | None:
 
 
 def _prepare_literals(path: OrigPath, data: BlobBytes, charset: Charset) -> FileText:
-    data = _char_codes(path, data)
+    data = _char_codes(path, data, charset)
     base = path.rsplit("/", 1)[-1].lower()
     if base == "conv.f" and charset == "cp1251":
         tables = _conv_tables(data)

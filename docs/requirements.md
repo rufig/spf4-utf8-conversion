@@ -48,7 +48,7 @@ Detection order for each blob:
    - `SJIS-WIN` via `iconv` for `devel/~ac/lib/string/bregexp/{BREGEXP.H,BREGEXP_DLL.htm}`. `SJIS` alone produced `¥` where the page has `\`; `SJIS-WIN` is the charset that matched. A file that exists only as `ac-lib3/...` is renamed to `devel/~ac/lib/...` before this conversion (R5). When both paths exist, the `devel/~ac/lib` blob is the one that is kept.
    - `Windows-1252` for `devel/~mlg/ScatColn/ScatteredColonDef.html`. The page declares `iso-8859-1`. Its four `0x97` bytes are em dashes, in `ver. 1 — published in Forth Dimensions` and `ver.2.1 — converted to HTML`, and on the two listing lines. ISO-8859-1 maps `0x97` to a control character. `devel/~clf/fsl/fsl_util.f` stays ISO-8859-1: `enca` reports it as unknown, and its only high byte is `0xD7`, the multiplication sign in `n×m`.
    - UTF-16LE for `devel/~ac/lib/win/com/samples/ForthGUID.txt`. The file contains NUL bytes, so `enca` reports it as unknown, and `git-filter-repo --replace-text` skips any file with a NUL in the first 8KB. Convert the UTF-16LE text to UTF-8. The terminating NUL is missing; do not invent one in the UTF-8 result. `ForthGUID.bin` stays binary.
-   - Forced Windows-1251 for these paths, which `enca` does not classify. A file that exists only as `ac-lib3/...` is renamed to `devel/~ac/lib/...` before this conversion (R5). When both paths exist, the `devel/~ac/lib` blob is the one that is kept:
+   - Forced Windows-1251 for these paths, which `enca` does not classify. A blob on one of these paths that is already valid UTF-8 stays UTF-8; the override is for the other blobs. A file that exists only as `ac-lib3/...` is renamed to `devel/~ac/lib/...` before this conversion (R5). When both paths exist, the `devel/~ac/lib` blob is the one that is kept:
      - `devel/~ac/lib/string/CONV.F`
      - `devel/~ac/lib/win/mm/directshow.f`
      - `devel/~ac/rationale/spf3_trans_dep.f`
@@ -86,7 +86,7 @@ HERE OVER 1+ - SWAP C!
 
 Comments and other prose in that file follow the file encoding.
 
-   In `devel/~pinka/lib/lowercase.f`, `lib/ext/uppercase.f`, and `devel/~ac/lib/string/uppercase.f`, a `[CHAR] X` whose `X` is a Windows-1251 character and whose line is code is replaced by that byte as `0xHH`. `[CHAR] А` becomes `0xC0`, `[CHAR] Я` becomes `0xDF`, `[CHAR] а` becomes `0xE0`, and `[CHAR] я` becomes `0xFF`. These files do not contain a `KOI` or `WIN` table. A `[CHAR]` in a comment stays the character and is converted with the file. `devel/~ac/lib/string/uppercase.f` has that comment on the old definition.
+   In `devel/~pinka/lib/lowercase.f`, `lib/ext/uppercase.f`, and `devel/~ac/lib/string/uppercase.f`, a `[CHAR] X` whose `X` is one Windows-1251 byte and whose line is code is replaced by that byte as `0xHH`. `[CHAR] А` becomes `0xC0`, `[CHAR] Я` becomes `0xDF`, `[CHAR] а` becomes `0xE0`, and `[CHAR] я` becomes `0xFF`. A UTF-8 blob of the same path keeps `[CHAR]` as the character. `lib/ext/uppercase.f` is added that way in `601026a4` (`Do not depend on devel`): `[CHAR] а` and `[CHAR] я` stay. The next commit stores those tests as the bytes `E0` and `FF`, and those become `0xE0` and `0xFF`. These files do not contain a `KOI` or `WIN` table. A `[CHAR]` in a comment stays the character and is converted with the file. `devel/~ac/lib/string/uppercase.f` has that comment on the old definition.
 
    `devel/~ac/lib/string/mime-decode.f` line 223 keeps the form `S" …"`. It sits in the `(` … `)` comment that begins at line 205, so the phrase is not rewritten to hex. The bytes inside that `S"` are KOI8-R, and the rest of the file is Windows-1251. Those quoted bytes are decoded as KOI8-R, so the UTF-8 text reads `Это тема в кодировке koi8-r без mime-кодирования`. No other line in the tree is a KOI8-R sentence stored inside a Windows-1251 file.
 
@@ -276,7 +276,7 @@ Each imported commit is recoded from UTF-8 to Windows-1251, and only for plain t
 - `BREGEXP_DLL.htm` is UTF-8, declares UTF-8, and the anchors are `\A`, `\Z`, `\G`.
 - `ForthGUID.txt` is UTF-8 text without NUL bytes. `ForthGUID.bin` is unchanged.
 - `readline.f` is unchanged apart from the line-ending rule.
-- The `CONV.F` tables are explicit bytes in the original encoding, and the surrounding prose is UTF-8. `devel/~ac/lib/string/mime-decode.f` line 223 is still an `S"` string, in UTF-8, and the quoted text is `Это тема в кодировке koi8-r без mime-кодирования`. Live `[CHAR]` of a Windows-1251 character in `lowercase.f` and both `uppercase.f` files is `0xHH`.
+- The `CONV.F` tables are explicit bytes in the original encoding, and the surrounding prose is UTF-8. `devel/~ac/lib/string/mime-decode.f` line 223 is still an `S"` string, in UTF-8, and the quoted text is `Это тема в кодировке koi8-r без mime-кодирования`. Live `[CHAR]` of a Windows-1251 character in `lowercase.f` and both `uppercase.f` files is `0xHH`. At `601026a4`, `lib/ext/uppercase.f` is UTF-8 and keeps `[CHAR] а` and `[CHAR] я`.
 - Every bare `$Id$`, `$Date$`, and `$Revision$` in a blob is expanded as in R6. A keyword that the rewritten parent already expanded keeps that parent's first value. A root commit uses `after-0000000`.
 - `urimap-rules.f.xml` declares UTF-8.
 - No in-scope text blob fails the R2 classification.

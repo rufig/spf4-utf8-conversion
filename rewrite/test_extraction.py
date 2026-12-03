@@ -192,6 +192,25 @@ def check() -> list[str]:
         guid = blob("devel/~ac/lib/win/com/samples/ForthGUID.txt")
         if b"\0" in guid or not guid.decode("utf-8").startswith("{C6DFBA32"):
             fail("ForthGUID.txt is not the UTF-8 GUID")
+    upper_src = next(
+        (
+            old for old, subject in (
+                line.split(" ", 1)
+                for line in git(ORIG, "log", "master", "--format=%H %s").decode("utf-8", "replace").splitlines()
+            )
+            if old.startswith("601026a4") or subject.startswith("Do not depend on devel")
+        ),
+        None,
+    )
+    upper_new = mapping.get(upper_src or "")
+    if not upper_new or upper_new == ZERO:
+        fail("lib/ext/uppercase.f at 601026a4 is not in the rewritten extraction")
+    else:
+        added = git(UTF8, "cat-file", "-p", f"{upper_new}:lib/ext/uppercase.f")
+        if "[CHAR] а".encode() not in added or "[CHAR] я".encode() not in added or b"0xD0" in added:
+            fail("UTF-8 uppercase.f rewrote [CHAR] from its lead byte")
+    if "lib/ext/uppercase.f" in present and b"0xE0" not in blob("lib/ext/uppercase.f"):
+        fail("cp1251 uppercase.f did not rewrite [CHAR]")
     if "src/spf.f" in present and b"src/win/spf_win_io.f" not in blob("src/spf.f"):
         fail("src/spf.f did not gain forward slashes")
     if "src/spf_stub.f" in present and b"lib/ext/spf-asm.f" not in blob("src/spf_stub.f"):
