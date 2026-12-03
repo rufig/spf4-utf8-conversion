@@ -9,6 +9,7 @@ The rewritten clone defaults to `/tmp/spf4-utf8`. Test scratch defaults to `/tmp
 
 ```
 python3 rewrite/classify_blobs.py
+python3 rewrite/cache_blobs.py
 python3 rewrite/rewrite_history.py
 python3 rewrite/check_fixtures.py
 python3 rewrite/import_forward.py

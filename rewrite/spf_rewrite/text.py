@@ -113,6 +113,33 @@ XML_MIXED = "devel/~ac/lib/lin/xml/xml.f"
 XML_CP866_SENTENCE = "ниже то же самое, без выделения памяти".encode("cp866")
 
 
+def detect_encoding(data: BlobBytes) -> Charset:
+    """Charset of these bytes, or binary, or mixed. Path rules are not applied."""
+    if _is_binary_magic(data):
+        return "binary"
+    if not data or all(byte < 128 for byte in data):
+        return "ascii"
+    name = enca_name(data)
+    if name in ENCA_OK:
+        charset = ENCA_OK[name]
+        if charset == "utf-8":
+            try:
+                data.decode("utf-8")
+            except UnicodeDecodeError:
+                raise Stop("enca reported utf-8 but the bytes are not utf-8")
+        elif charset == "ascii":
+            try:
+                data.decode("utf-8")
+            except UnicodeDecodeError:
+                charset = "cp1251"
+        return charset
+    if _only_curly_quotes(data):
+        return "cp1252"
+    if XML_CP866_SENTENCE in data:
+        return "mixed"
+    raise Stop(f"unclassified encoding {name!r}")
+
+
 def classify_bytes(lists: Lists, path: OrigPath, data: BlobBytes) -> Classified:
     """Return ('binary', None) or ('text', unicode) or raise Stop."""
     folded = path.casefold()
@@ -121,30 +148,19 @@ def classify_bytes(lists: Lists, path: OrigPath, data: BlobBytes) -> Classified:
         if override in SINGLE_BYTE and _is_utf8(data):
             override = "utf-8"
         return "text", _decode_text(path, data, override)
-    if folded in lists.binary or _is_binary_ext(path) or _is_binary_magic(data) or is_archive(path):
+    if folded in lists.binary or _is_binary_ext(path) or is_archive(path):
         return "binary", None
-    if not data or all(b < 128 for b in data):
-        return "text", _decode_text(path, data, "ascii")
-    name = enca_name(data)
-    if name not in ENCA_OK:
-        if _only_curly_quotes(data):
-            charset = "cp1252"
-        elif (mixed := _decode_xml_mixed(path, data)) is not None:
-            return "text", mixed
-        else:
-            raise Stop(f"unclassified encoding {name!r}: {path}")
-    else:
-        charset = ENCA_OK[name]
-    if charset == "utf-8":
-        try:
-            data.decode("utf-8")
-        except UnicodeDecodeError:
-            raise Stop(f"enca reported utf-8 but the bytes are not utf-8: {path}")
-    elif charset == "ascii":
-        try:
-            data.decode("utf-8")
-        except UnicodeDecodeError:
-            charset = "cp1251"
+    try:
+        charset = detect_encoding(data)
+    except Stop as exc:
+        raise Stop(f"{exc}: {path}") from exc
+    if charset == "binary":
+        return "binary", None
+    if charset == "mixed":
+        mixed = _decode_xml_mixed(path, data)
+        if mixed is None:
+            raise Stop(f"unclassified encoding 'unknown': {path}")
+        return "text", mixed
     return "text", _decode_text(path, data, charset)
 
 

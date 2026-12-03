@@ -64,6 +64,8 @@ An archive at the tip with no line stops. An archive absent from the tip with no
 
 `classify_blobs.py` walks every unique blob on `master` from `git log --raw`. It skips an empty blob, a removal-list path, an executable, and an archive, and classifies the rest with the same function the transform uses. It writes `classify-stops.txt` in the directory beside the target, `{target}.maps`. The history rewrite starts after that report is empty, or after each remaining line is an accepted stop. The classifier does not guess a charset.
 
+`cache_blobs.py` records the charset of each blob's bytes in `{target}.maps/encoding.txt`. One line is the blob id, a tab, and the charset: `ascii`, `utf-8`, `cp1251`, `cp866`, `koi8-r`, `utf-16`, `cp1252`, `binary`, or `mixed`. `binary` is a magic prefix. `mixed` is the CP866 sentence inside bytes that `enca` does not name as one charset. The line does not store a path. A blob id already in the file is kept and is not detected again. A blob that still has no charset is listed by id in `{target}.maps/unknown-encoding.txt`, and the command exits non-zero when that file is not empty. The history rewrite does not read these files. Path overrides and binary extensions still apply when a commit is rewritten.
+
 `rewrite_history.py` then:
 
 1. Clones `master` with `git clone --no-local --branch master --single-branch` into the target directory. The default is `/tmp/spf4-utf8` (`SPF_REWRITE_DEST`). An existing target is refused. The source `HEAD` is not used, so a detached checkout of the source is left behind. The clone's git directory must be neither this repository nor the source repository.
