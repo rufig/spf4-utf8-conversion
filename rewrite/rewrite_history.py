@@ -198,12 +198,25 @@ def main(argv: list[str] | None = None) -> None:
     added_file = ever_added_file(absolute_git_dir(dest))
     write_ever_added(added_file, ever_added)
     lists.set_ever_added(ever_added)
-    blob_cache = {}
+    saved_blobs: dict[BlobId | int, BlobBytes] = {}
+    mark_to_oid: dict[int, BlobId] = {}
+
+    def save_blob(blob: Any, _metadata: dict[str, Any]) -> None:
+        # Blobs inserted for the rewritten text have no original id.
+        original = blob.original_id
+        if not original:
+            return
+        if isinstance(original, bytes):
+            original = original.decode("ascii")
+        saved_blobs[original] = blob.data
+        saved_blobs[blob.id] = blob.data
+        mark_to_oid[blob.id] = original
 
     def read_blob(oid: BlobId) -> BlobBytes:
-        if oid not in blob_cache:
-            blob_cache[oid] = subprocess.check_output(["git", "-C", str(dest), "cat-file", "-p", oid])
-        return blob_cache[oid]
+        try:
+            return saved_blobs[oid]
+        except KeyError:
+            raise Stop(f"blob {oid} was not saved") from None
 
     engine = Engine(lists, read_blob=read_blob)
     maps = target_maps(dest)
@@ -277,10 +290,13 @@ def main(argv: list[str] | None = None) -> None:
                 delta.append(("D", name, None, None))
                 continue
             blob = change.blob_id
-            if isinstance(blob, bytes):
+            if isinstance(blob, int):
+                try:
+                    blob = mark_to_oid[blob]
+                except KeyError:
+                    raise Stop(f"blob mark for {name} has no source id") from None
+            elif isinstance(blob, bytes):
                 blob = blob.decode("ascii")
-            elif isinstance(blob, int):
-                raise Stop(f"blob mark for {name} has no source id")
             mode = change.mode.decode("ascii") if isinstance(change.mode, bytes) else change.mode
             delta.append(("M", name, blob, mode))
         return delta
@@ -343,7 +359,7 @@ def main(argv: list[str] | None = None) -> None:
         "--prune-empty=always",
         "--preserve-commit-hashes",
     ])
-    filt = fr.RepoFilter(args, commit_callback=callback)
+    filt = fr.RepoFilter(args, blob_callback=save_blob, commit_callback=callback)
     holder["filter"] = filt
     filt.run()
     if not added_file.is_file():
