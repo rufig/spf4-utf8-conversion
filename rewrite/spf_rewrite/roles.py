@@ -20,7 +20,9 @@ TreeItems = dict[OrigPath, tuple[BlobRef, Mode]] # tree after unpack, before the
 Finished = dict[NewPath, tuple[BlobRef, Mode]] # renamed tree, blob id or raw marker
 Rendered = dict[NewPath, tuple[BlobBytes, Mode]] # rewritten tree
 ContentId = str # sha1 hex of file bytes, without the git blob header
-TreeMeta = dict[NewPath, tuple[Mode, ContentId]] # stored path to mode and content id
+OriginBlob = BlobId # source blob the stored bytes were rendered from
+TreeMeta = dict[NewPath, tuple[Mode, ContentId, OriginBlob]] # stored path to mode, content id, and origin blob
+SourceFiles = dict[OrigPath, tuple[BlobId, Mode]] # source path still in the tree
 
 FileText = str # decoded text of one file
 SourceLine = bytes # one undecoded source line

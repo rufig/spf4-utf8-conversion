@@ -147,6 +147,96 @@ def _rename_basename(lists: Lists, path: OrigPath, base: Component) -> Component
     return stem
 
 
+PREFIX_MOVES: tuple[tuple[OrigPath, NewPath], ...] = (
+    ("ac-lib3", "devel/~ac/lib"),
+    ("devel/~mak/LIB/WIN32FOR", "devel/~mak/WIN32FOR"),
+)
+
+
+def forced_relocate(path: OrigPath) -> OrigPath:
+    """Prefix-move destination, whether or not that path is already present."""
+    for old, new in PREFIX_MOVES:
+        if path == old or path.startswith(old + "/"):
+            return new + path[len(old):]
+    return path
+
+
+def relocate(path: OrigPath, origin: Iterable[OrigPath]) -> OrigPath | None:
+    """Moved path, or None when the prefix destination is already in the origin tree."""
+    present = origin if isinstance(origin, set) else set(origin)
+    for old, new in PREFIX_MOVES:
+        if path == old or path.startswith(old + "/"):
+            dest = new + path[len(old):]
+            if dest in present:
+                return None
+            return dest
+    return path
+
+
+def directory_renamed(lists: Lists, path: OrigPath) -> bool:
+    """A prefix move or directory-renames.txt changes a directory of this origin path."""
+    if forced_relocate(path) != path:
+        return True
+    for old, new in lists.dir_renames:
+        if old != new and (path == old or path.startswith(old + "/")):
+            return True
+    return False
+
+
+def stored_name(lists: Lists, path: OrigPath) -> NewPath:
+    """Directory renames and filename rules for one path that is already relocated."""
+    new = path
+    for old, dest in lists.dir_renames:
+        hit = _apply_prefix(new, old, dest)
+        if hit is not None:
+            new = hit
+    parts = new.split("/")
+    for index_at, part in enumerate(parts[:-1]):
+        if not _all_caps_component(part):
+            continue
+        prefix = "/".join(parts[: index_at + 1]) + "/"
+        if prefix in lists.stay or prefix.casefold() in lists.case_dirs:
+            continue
+        raise Stop(f"all-caps directory is not on the rename or stay list: {new}")
+    if new in lists.frozen:
+        final = new
+    elif new in lists.explicit:
+        final = lists.explicit[new]
+    else:
+        cased, file_hit = _apply_case_spelling(lists, new)
+        if file_hit:
+            final = cased
+        else:
+            parent, _, base = cased.rpartition("/")
+            base = _rename_basename(lists, new, base)
+            final = f"{parent}/{base}" if parent else base
+    return final
+
+
+def normalized_stored(lists: Lists, path: OrigPath) -> NewPath:
+    """Stored path of an origin path, including a prefix move that the collision would drop."""
+    return stored_name(lists, forced_relocate(path))
+
+
+def operand_spelling(lists: Lists, path: OrigPath, origin: Iterable[OrigPath]) -> NewPath | None:
+    """Stored spelling of an include operand, or None when the path is dropped or would stop."""
+    moved = relocate(path, origin)
+    if moved is None or _removed(lists, moved):
+        return None
+    try:
+        return stored_name(lists, moved)
+    except Stop:
+        return None
+
+
+def message_spelling(lists: Lists, path: OrigPath) -> NewPath | None:
+    """Stored spelling of a path named in a commit message. A stop leaves the path unwritten."""
+    try:
+        return stored_name(lists, forced_relocate(path))
+    except Stop:
+        return None
+
+
 def prepare_paths(lists: Lists, entries: Entries) -> TreeItems:
     """Prefix moves, removals, and archive decisions. Unpack archives stay."""
     items = dict(entries)
@@ -161,8 +251,8 @@ def prepare_paths(lists: Lists, entries: Entries) -> TreeItems:
                 continue
             items[dest] = blob
 
-    move_prefix("ac-lib3", "devel/~ac/lib")
-    move_prefix("devel/~mak/LIB/WIN32FOR", "devel/~mak/WIN32FOR")
+    for old, new in PREFIX_MOVES:
+        move_prefix(old, new)
 
     for path in list(items):
         blob_id, _mode = items[path]
@@ -188,31 +278,7 @@ def finish_paths(lists: Lists, items: TreeItems) -> tuple[Finished, list[RenameP
     """Directory renames and filename rules. items has no archives left."""
     renamed = {}
     for path, blob in list(items.items()):
-        new = path
-        for old, dest in lists.dir_renames:
-            hit = _apply_prefix(new, old, dest)
-            if hit is not None:
-                new = hit
-        parts = new.split("/")
-        for index_at, part in enumerate(parts[:-1]):
-            if not _all_caps_component(part):
-                continue
-            prefix = "/".join(parts[: index_at + 1]) + "/"
-            if prefix in lists.stay or prefix.casefold() in lists.case_dirs:
-                continue
-            raise Stop(f"all-caps directory is not on the rename or stay list: {new}")
-        if new in lists.frozen:
-            final = new
-        elif new in lists.explicit:
-            final = lists.explicit[new]
-        else:
-            cased, file_hit = _apply_case_spelling(lists, new)
-            if file_hit:
-                final = cased
-            else:
-                parent, _, base = cased.rpartition("/")
-                base = _rename_basename(lists, new, base)
-                final = f"{parent}/{base}" if parent else base
+        final = stored_name(lists, path)
         if final in renamed:
             raise Stop(f"path collision: {path} and another file both become {final}")
         renamed[final] = (blob, path)

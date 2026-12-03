@@ -7,9 +7,9 @@ from datetime import datetime, timezone
 from .roles import (
     AuthorDate, AuthorName, BlobBytes, Charset, Classified, EncaName, FileText,
     IncludeOperand, MessageBytes, MessageText, NewPath, OrigPath,
-    RenamePath, ShortHash, SourceLine, StampRcs,
+    ShortHash, SourceLine, StampRcs,
 )
-from .rules import Lists, Stop, is_archive
+from .rules import Lists, Stop, _rename_basename, is_archive, message_spelling, operand_spelling
 
 ENCA_OK: dict[EncaName, Charset] = {
     "windows-1251": "cp1251",
@@ -339,10 +339,6 @@ def _repo_operand(token: IncludeOperand) -> str | None:
     return raw
 
 
-def _segment_count(token: str) -> int:
-    return len(token.replace("\\", "/").split("/"))
-
-
 def include_operands(text: FileText) -> list[IncludeOperand]:
     """Path tokens of INCLUDE, REQUIRE, and S\" ... INCLUDED."""
     found = [match.group(2) for match in INCLUDE_S.finditer(text)]
@@ -380,33 +376,26 @@ def case_spellings(paths: set[NewPath], operands: list[IncludeOperand]) -> list[
     return sorted(listed)
 
 
-def rewrite_includes(text: FileText, lists: Lists | None = None) -> FileText:
-    """Spell relative operands from the tip case list, not from this commit."""
+def rewrite_includes(text: FileText, lists: Lists | None = None, present: set[NewPath] | None = None, origin: set[OrigPath] | None = None) -> FileText:
+    """Spell an operand when its normalized path is in the target or added by this commit."""
     chosen = lists or Lists()
+    found = present or set()
+    source_paths = origin or set()
 
     def sub_token(token: IncludeOperand) -> IncludeOperand:
         if _absolute_operand(token):
             return token
-        repo = _repo_operand(token)
-        if repo is None:
-            return token.replace("\\", "/")
-        parts = repo.split("/")
-        spelled = parts[:]
-        for index_at in range(1, len(parts)):
-            prefix = "/".join(parts[:index_at]) + "/"
-            recorded = chosen.case_dirs.get(prefix.casefold())
-            if recorded:
-                spelled[:index_at] = recorded.rstrip("/").split("/")
-        recorded_file = chosen.case_files.get(repo.casefold())
-        if recorded_file:
-            spelled = recorded_file.split("/")
-        result = "/".join(spelled)
         raw = token.replace("\\", "/")
-        if raw.startswith("~") and result.startswith("devel/"):
-            result = result[len("devel/"):]
-        if _segment_count(result) != _segment_count(token):
-            return token.replace("\\", "/")
-        return result
+        if not raw or raw.startswith(("http://", "https://")):
+            return token
+        tilde = raw.startswith("~")
+        repo = "devel/" + raw if tilde else raw
+        stored = operand_spelling(chosen, repo, source_paths)
+        if stored is None or stored not in found:
+            return token
+        if tilde and stored.startswith("devel/"):
+            stored = stored[len("devel/"):]
+        return stored
 
     def s_repl(match: re.Match[str]) -> str:
         return match.group(1) + sub_token(match.group(2)) + match.group(3)
@@ -465,21 +454,63 @@ def decode_message(message: MessageText | MessageBytes) -> MessageText:
             raise Stop("commit message is neither UTF-8 nor Windows-1251") from exc
 
 
-def rewrite_message(message: MessageText | MessageBytes, pairs: list[RenamePath]) -> MessageBytes:
+_MESSAGE_PATH = re.compile(
+    r"(?<![\w./\\:])((?:\.{1,2}[\\/])?~?[\w.+-]+(?:[\\/][\w.+~-]*)+|(?:\.{1,2}[\\/])[\w.+-]+)"
+)
+_BARE_FILE = re.compile(r"(?<![\w./\\])([A-Za-z0-9_+-]+\.[A-Za-z0-9]{1,4})(?![\w.])")
+_BARE_EXT = {
+    "f", "fth", "4th", "txt", "doc", "htm", "html", "h", "err", "seq", "486", "rc", "xsl", "xml", "mdt",
+}
+
+
+def _message_token(lists: Lists, token: str) -> str | None:
+    if _absolute_operand(token) or token.startswith(("http://", "https://", "//")):
+        return None
+    raw = token.replace("\\", "/")
+    tilde = raw.startswith("~")
+    repo = "devel/" + raw if tilde else raw
+    stored = message_spelling(lists, repo)
+    if stored is None:
+        return None
+    if tilde and stored.startswith("devel/"):
+        stored = stored[len("devel/"):]
+    if stored == token:
+        return None
+    return stored
+
+
+def rewrite_message(message: MessageText | MessageBytes, lists: Lists | None = None) -> MessageBytes:
     text = decode_message(message)
     if "FEA src -- auto-select error messages language" in text:
         text = text.replace("ibm866", "utf-8")
     text = text.replace("ac-lib3/", "devel/~ac/lib/")
-    basenames = {}
-    for old, new in sorted(pairs, key=lambda item: len(item[0]), reverse=True):
+    chosen = lists or Lists()
+    frozen_base = {path.rsplit("/", 1)[-1] for path in chosen.frozen}
+    explicit_base: dict[str, str] = {}
+    for old, new in chosen.explicit.items():
         old_base = old.rsplit("/", 1)[-1]
         new_base = new.rsplit("/", 1)[-1]
-        if old_base in basenames and basenames[old_base] != new_base:
+        if old_base in explicit_base and explicit_base[old_base] != new_base:
             raise Stop(f"commit message basename would be rewritten two ways: {old_base}")
-        basenames[old_base] = new_base
-        for variant in (old, old.replace("/", "\\")):
-            text = text.replace(variant, new)
-    for old_base, new_base in basenames.items():
-        if old_base != new_base:
-            text = re.sub(rf"(?<![\w./\\]){re.escape(old_base)}(?![\w.])", new_base, text)
+        explicit_base[old_base] = new_base
+
+    def path_repl(match: re.Match[str]) -> str:
+        token = match.group(1)
+        spelled = _message_token(chosen, token)
+        return spelled if spelled is not None else token
+
+    text = _MESSAGE_PATH.sub(path_repl, text)
+
+    def bare_repl(match: re.Match[str]) -> str:
+        token = match.group(1)
+        if token in frozen_base or token.lower().endswith((".exe", ".dll")):
+            return token
+        if token in explicit_base:
+            return explicit_base[token]
+        ext = token.rpartition(".")[2]
+        if ext.lower() not in _BARE_EXT:
+            return token
+        return _rename_basename(chosen, token, token)
+
+    text = _BARE_FILE.sub(bare_repl, text)
     return text.encode("utf-8")

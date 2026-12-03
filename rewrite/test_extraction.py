@@ -261,6 +261,14 @@ def check() -> list[str]:
 
     print(f"orig {ORIG} {orig_count} commits")
     print(f"utf8 {UTF8} {utf8_count} commits")
+    reads = Path(os.environ["SPF_TEST_DIR"]) / "blob-reads.txt"
+    if reads.exists():
+        report = reads.read_text(encoding="utf-8")
+        print(report.strip())
+        if "root commit did not read" in report or "no one-file" in report or "read more than" in report:
+            fail("blob-body reads did not follow the commit delta")
+        if utf8_count != 239 or orig_count != 258:
+            fail(f"expected 258 commits to become 239, got {orig_count} -> {utf8_count}")
     return problems
 
 

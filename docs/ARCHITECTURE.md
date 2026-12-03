@@ -21,15 +21,15 @@ rewrite/
 
 ## One transform, two drivers
 
-`Engine.transform_tree` is the only place a tree is rewritten. It receives the full source tree of one commit, as path, blob id, and mode, plus the author date, the author name, the rewritten first-parent stamp, and the rewritten text of the first parent. It returns the desired tree and the rename pairs for that commit.
+`Engine.apply_delta` is the only place a commit is rewritten. It receives that commit's added, changed, and removed source paths, the carried source tree, and the carried target tree, plus the author date, the author name, the rewritten first-parent stamp, and the rewritten text of the first parent. It returns the updated target, the files whose bytes or mode differ, and the stored paths to delete.
 
-`rewrite_history.py` and `import_forward.py` both call it. A later source commit is transformed the same way as a commit inside the history rewrite, over the whole tree of that commit.
+`rewrite_history.py` and `import_forward.py` both call it. The root commit's change list is every file, so that commit normalizes the whole tree once. A later commit normalizes only its own delta and checks those names against each other and against the target. Files the commit leaves alone stay in the carried target and are not decoded again.
 
-The path stage runs first, on the whole tree: prefix moves, removals, archive unpack, directory and file renames, then a stop when two files would land on one path. Content runs on each surviving file. Decoding is cached by source blob id and path, and the cache stores the text before include operands and RCS keywords are expanded. Those two edits depend on the commit, so the same source blob can expand differently in two commits. `case-spelling.txt` is fixed from the source tip. A path that no other list decides takes a matching file line, or a matching directory prefix, from that list. Include spelling uses the same list. An operand keeps its path segments. A relative operand that matches a listed path takes that stored spelling, whether or not the file is in this commit. A bare name stays as written.
+The path stage normalizes each added, changed, or removed source path: prefix moves, removals, archive unpack, directory and file renames, `case-spelling.txt`, then a stop when two of those names, or one of them and a file already in the target, would land on one path. A removed path is normalized so the deletion finds the stored file, and that step reads no body. Removing a file whose directory a prefix move or `directory-renames.txt` renames stops when the stored file is already in the target. A prefix move stores `devel/~mak/LIB/WIN32FOR/foo.txt` at `devel/~mak/Win32For/foo.txt` again only when this commit modifies that origin file and `devel/~mak/WIN32FOR/foo.txt` is absent from the origin tree and from this commit. Content runs on added, changed, and newly stored paths. Decoding is cached by source blob id and path, and the cache stores the text before include operands and RCS keywords are expanded. Those two edits depend on the commit, so the same source blob can expand differently in two commits. `case-spelling.txt` supplies the stored spelling during normalization. An include operand is a separate path: it is normalized with the same rules and updated when that file is in the carried target or added by this commit. Otherwise the operand stays as written. A bare name stays one segment.
 
 Symlinks are copied unchanged. A binary classification is copied unchanged. Text is decoded, then declarations and line endings are applied, then include operands, then every bare `$Date$`, `$Revision$`, and `$Id$`. A keyword whose rewritten parent already has an expansion reuses that parent's first value. The parent text is keyed by the stored path. A rename finds none at the new path, so each bare keyword is expanded fresh and `$Id$` names the new path. An already expanded keyword stays.
 
-The commit message is decoded in the same call's follow-up, then the rename pairs from that tree are applied to it. Author name, author email, author date, and committer date are left as they arrived.
+The commit message is decoded in the same call's follow-up. Paths named in the message are normalized with the same path rules. Author name, author email, author date, and committer date are left as they arrived.
 
 ## Why the rewrite is a commit callback
 
@@ -37,11 +37,11 @@ The transform needs the commit. The final path set, whether a destination path a
 
 The driver registers one commit callback. It edits `commit.message` as bytes inside that callback. It does not register a blob callback or a message callback. `--preserve-commit-hashes` keeps hashes in messages until that decoder runs.
 
-Parents are processed first. The callback records the source hash of each commit as it is seen, and resolves the first parent through any commit that was dropped. It reads the full source tree with `git ls-tree -r` of `commit.original_id`. It then replaces `commit.file_changes` with the difference between the rewritten first parent's tree and the desired tree: one `M` for a path whose mode or bytes changed, one `D` for a path that is gone. The root commit emits every file as an add. Output bytes are inserted once per content hash, with `RepoFilter.insert` on a `Blob`, and later changes reuse that mark.
+Parents are processed first. The callback records the source hash of each commit as it is seen, and resolves the first parent through any commit that was dropped. At the start of the callback, `commit.file_changes` is still the source delta. The callback reads that list, then replaces it with the difference between the rewritten first parent's tree and the desired tree: one `M` for a stored path whose mode or bytes differ, including a path this commit adds, and one `D` for a stored path that is gone. A later commit does not run `git ls-tree` over the source tree. The carried target records each stored path's mode, content id, and origin blob. The carried source paths are kept beside that record, including for a dropped commit, so the next delta is applied to the source parent while the target is the kept ancestor. A source blob that differs from the origin recorded on that ancestor is transformed again. Output bytes are inserted once per content hash, with `RepoFilter.insert` on a `Blob`, and later changes reuse that mark.
 
 When the desired tree equals the first parent's desired tree and the commit is not a merge, the callback sets `file_changes` to an empty list. `--prune-empty=always` drops that commit. `git-filter-repo` records a dropped commit as forty zero bytes. After the run, the driver rewrites those map lines so the source id points at the kept ancestor. A tag that pointed at the dropped commit moves with that mapping. A merge uses the first parent for the parent stamp and is not dropped by the empty-tree comparison.
 
-The desired tree of each source commit is stored under the test directory, as `mode`, content hash, and path. That file is how the next commit diffs against its parent. The same output blob is not streamed again on every commit.
+The desired tree of each kept source commit is stored under the test directory, as `mode`, content id, origin blob, and path. The source paths of every commit, including a dropped one, are stored beside that file. Scratch written by an older run is removed at the start of a rewrite. The same output blob is not streamed again on every commit.
 
 ## Lists and a stop
 
@@ -57,7 +57,7 @@ The files in `rewrite/lists/` are the record of decisions already made. A line t
 | `explicit-renames.txt` | One old path and its new path |
 | `directory-renames.txt`, `directory-stay.txt` | Directory prefixes that change, and all-caps directory paths that stay |
 | `frozen-names.txt` | Paths whose spelling is left as stored |
-| `case-spelling.txt` | Stored spelling of a file, or of a directory prefix, when no other list decides the path. The same lines spell include operands. A directory line ends with `/`. The first line is `# tip` and the source tip hash |
+| `case-spelling.txt` | Stored spelling of a file, or of a directory prefix, when no other list decides the path. Include operands use that spelling when the normalized file is in the target. A directory line ends with `/`. The first line is `# tip` and the source tip hash |
 
 An archive at the tip with no line stops. An archive absent from the tip with no line is removed. A `.exe` or `.dll` on neither executable list stops until its path is appended, and is then deleted. An all-caps directory component on neither directory list stops.
 
@@ -83,7 +83,7 @@ Per-commit tree files and the classifier's blob list go to `/tmp/spf4-utf8.test`
 
 ## Forward import
 
-`import_forward.py` reads the commit map. The cursor is the source id of the rewritten `master` tip. `git rev-list --reverse cursor..master` on the source is the set to import. For each source commit it loads that commit's full tree, calls `transform_tree` with the rewritten parent from the map, and writes the result with `git hash-object`, a temporary index, `git write-tree`, and `git commit-tree`. Both dates are copied from the source commit. `git update-ref` moves `master`, and the new pair is appended to the map. A stop leaves `master` at the last successful import. `SPF_IMPORT_LIMIT` caps how many commits one run writes.
+`import_forward.py` reads the commit map. The cursor is the source id of the rewritten `master` tip. `git rev-list --reverse cursor..master` on the source is the set to import. For each source commit it takes the diff against the source parent, normalizes that delta, and checks it against the mirror tree. Clean paths are copied from the mirror parent with `git read-tree`. Changed paths are written with `git hash-object` and `git update-index`, then `git write-tree` and `git commit-tree`. Both dates are copied from the source commit. `git update-ref` moves `master`, and the new pair is appended to the map. A stop leaves `master` at the last successful import. `SPF_IMPORT_LIMIT` caps how many commits one run writes.
 
 Reads of the source go through the read-only git helper. Writes go through the helper that refuses the source path.
 

@@ -6,9 +6,9 @@ passes the fresh clone as both --source and --target, and refuses a target
 whose Git directory is this repository.
 """
 
-import hashlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -57,12 +57,12 @@ def load_git_filter_repo() -> Any:
 fr = load_git_filter_repo()
 
 from spf_rewrite.roles import (
-    BlobBytes, BlobId, CommitId, ContentId, DropMap, DropTarget, Entries, MapText,
-    Mark, ParentFiles, Rendered, ShortHash, TreeMeta,
+    BlobBytes, BlobId, CommitId, DropMap, DropTarget, MapText, Mark, Mode, NewPath,
+    OrigPath, ShortHash, SourceFiles, TreeMeta,
 )
 from spf_rewrite.rules import Lists, Stop
 from spf_rewrite.sourceguard import SOURCE, TARGET, TEST_DIR, refuse_write, target_maps
-from spf_rewrite.transform import Engine, stamp_from, tree_message
+from spf_rewrite.transform import Engine, content_id, stamp_from, tree_message
 
 ZERO: CommitId = "0" * 40
 
@@ -105,49 +105,23 @@ def clone_for_rewrite(dest: Path) -> None:
             git(dest, "update-ref", "-d", ref.decode())
 
 
-def ls_tree(repo: Path, commit: CommitId) -> Entries:
-    text = subprocess.check_output(["git", "-C", str(repo), "ls-tree", "-r", "-z", commit])
-    entries = {}
-    for row in text.split(b"\0"):
-        if not row:
-            continue
-        meta, path = row.split(b"\t", 1)
-        mode, kind, oid = meta.split()
-        if kind != b"blob":
-            continue
-        entries[path.decode("utf-8", "surrogateescape")] = (oid.decode("ascii"), mode.decode("ascii"))
-    return entries
-
-
-def content_id(data: BlobBytes) -> ContentId:
-    return hashlib.sha1(data).hexdigest()
-
-
-def _text_map(rendered: Rendered) -> ParentFiles:
-    """Rewritten text of one commit, for RCS values reused by its children."""
-    files = {}
-    for path, (data, mode) in rendered.items():
-        if mode.startswith("120"):
-            continue
-        try:
-            files[path] = data.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-    return files
-
-
 def load_meta(path: Path) -> TreeMeta:
     if not path.exists():
         return {}
     meta = {}
     for line in path.read_text(encoding="utf-8", errors="surrogateescape").splitlines():
-        mode, sha, name = line.split(" ", 2)
-        meta[name] = (mode, sha)
+        mode, sha, origin, name = line.split(" ", 3)
+        meta[name] = (mode, sha, origin)
     return meta
 
 
 def save_meta(path: Path, meta: TreeMeta) -> None:
-    lines = [f"{mode} {sha} {name}" for name, (mode, sha) in sorted(meta.items())]
+    lines = [f"{mode} {sha} {origin} {name}" for name, (mode, sha, origin) in sorted(meta.items())]
+    path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+
+
+def save_source(path: Path, source: SourceFiles) -> None:
+    lines = [f"{blob} {mode} {name}" for name, (blob, mode) in sorted(source.items())]
     path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
 
 
@@ -208,12 +182,18 @@ def main() -> None:
     maps = target_maps(dest)
     trees = TEST_DIR / "trees"
     maps.mkdir(parents=True, exist_ok=True)
+    if trees.exists():
+        shutil.rmtree(trees)
     trees.mkdir(parents=True, exist_ok=True)
     hash_by_mark = {}
     drops = {}
     marks = {}
     holder = {}
+    meta_at: dict[CommitId, TreeMeta] = {}
+    source_at: dict[CommitId, SourceFiles] = {}
+    owner_at: dict[CommitId, dict[NewPath, OrigPath]] = {}
     texts = {}
+    read_stats: list[tuple[str, int, int]] = []
 
     def ancestor_of(metadata: dict[str, Any]) -> tuple[DropTarget | None, int]:
         parents = metadata.get("orig_parents") or []
@@ -246,46 +226,87 @@ def main() -> None:
             marks[sha] = blob.id
         return marks[sha]
 
+    def source_parent(metadata: dict[str, Any]) -> CommitId | None:
+        parents = metadata.get("orig_parents") or []
+        if not parents:
+            return None
+        first = parents[0]
+        if isinstance(first, int):
+            parent = hash_by_mark.get(first)
+        else:
+            parent = first
+        if parent is None:
+            raise Stop("parent commit was not seen before its child")
+        if isinstance(parent, bytes):
+            parent = parent.decode("ascii")
+        return parent
+
+    def file_delta(commit: Any) -> list[tuple[str, OrigPath, BlobId | None, Mode | None]]:
+        delta = []
+        for change in commit.file_changes:
+            kind = change.type.decode("ascii") if isinstance(change.type, bytes) else change.type
+            name = change.filename.decode("utf-8", "surrogateescape")
+            if kind == "D":
+                delta.append(("D", name, None, None))
+                continue
+            blob = change.blob_id
+            if isinstance(blob, bytes):
+                blob = blob.decode("ascii")
+            elif isinstance(blob, int):
+                raise Stop(f"blob mark for {name} has no source id")
+            mode = change.mode.decode("ascii") if isinstance(change.mode, bytes) else change.mode
+            delta.append(("M", name, blob, mode))
+        return delta
+
     def callback(commit: Any, metadata: dict[str, Any]) -> None:
         old = commit.original_id.decode("ascii")
         if isinstance(commit.old_id, int):
             hash_by_mark[commit.old_id] = old
         try:
             ancestor, nparents = ancestor_of(metadata)
-            rendered, pairs = engine.transform_tree(
-                ls_tree(dest, old),
+            immediate = source_parent(metadata)
+            parent_meta = meta_at.get(ancestor, {}) if ancestor else {}
+            delta = engine.apply_delta(
+                file_delta(commit),
+                source_at.get(immediate, {}) if immediate else {},
+                parent_meta,
+                owner_at.get(ancestor, {}) if ancestor else {},
+                texts.get(ancestor, {}) if ancestor else {},
                 stamp_from(commit.author_date),
                 commit.author_name.decode("utf-8", "surrogateescape"),
                 parent_short(ancestor),
-                texts.get(ancestor, {}) if ancestor else {},
             )
-            message = tree_message(commit.message, pairs)
+            message = tree_message(commit.message, lists)
         except Stop as exc:
             (maps / "rewrite-stop.txt").write_text(f"{old} {exc}\n", encoding="utf-8")
             raise SystemExit(f"stopped at {old}: {exc}") from exc
-        meta = {path: (mode, content_id(data)) for path, (data, mode) in rendered.items()}
-        parent_meta = load_meta(trees / ancestor) if ancestor else {}
-        if nparents < 2 and meta == parent_meta:
+        source_at[old] = delta.source
+        save_source(trees / f"{old}.src", delta.source)
+        comparable = {path: (mode, sha) for path, (mode, sha, _origin) in delta.meta.items()}
+        parent_comparable = {path: (mode, sha) for path, (mode, sha, _origin) in parent_meta.items()}
+        role = "root" if ancestor is None else "commit"
+        read_stats.append((role, len(engine.blob_reads), len(engine.planned_sources)))
+        if nparents < 2 and comparable == parent_comparable:
             drops[old] = ancestor or ""
             commit.file_changes = []
             return
+        meta_at[old] = delta.meta
+        owner_at[old] = delta.owner
+        texts[old] = delta.texts
         changes = []
-        for path, (data, mode) in rendered.items():
-            if parent_meta.get(path) != meta[path]:
-                changes.append(fr.FileChange(
-                    b"M",
-                    path.encode("utf-8", "surrogateescape"),
-                    mark_for(data),
-                    mode.encode("ascii"),
-                ))
-        for path in parent_meta:
-            if path not in meta:
-                changes.append(fr.FileChange(b"D", path.encode("utf-8", "surrogateescape")))
+        for path, (data, mode) in delta.rendered.items():
+            changes.append(fr.FileChange(
+                b"M",
+                path.encode("utf-8", "surrogateescape"),
+                mark_for(data),
+                mode.encode("ascii"),
+            ))
+        for path in delta.deleted:
+            changes.append(fr.FileChange(b"D", path.encode("utf-8", "surrogateescape")))
         commit.file_changes = changes
         commit.message = message
         commit.encoding = None
-        save_meta(trees / old, meta)
-        texts[old] = _text_map(rendered)
+        save_meta(trees / old, delta.meta)
 
     args = fr.FilteringOptions.parse_args([
         "--source", str(dest),
@@ -298,6 +319,26 @@ def main() -> None:
     filt = fr.RepoFilter(args, commit_callback=callback)
     holder["filter"] = filt
     filt.run()
+    singles = [reads for role, reads, planned in read_stats if planned == 1 and reads > 0]
+    root = [(reads, planned) for role, reads, planned in read_stats if role == "root"]
+    problems = []
+    if not root or root[0][0] < 1 or root[0][0] != root[0][1]:
+        problems.append("root commit did not read every surviving file")
+    if not singles:
+        problems.append("no one-file commit was rendered")
+    if any(reads != 1 for reads in singles):
+        problems.append("a one-file commit read more than that file")
+    if any(reads > planned for _role, reads, planned in read_stats):
+        problems.append("a commit read a blob it did not transform")
+    (TEST_DIR / "blob-reads.txt").write_text(
+        "\n".join([
+            f"root {root[0][0] if root else 0}",
+            f"single {len(singles)}",
+            f"single_max {max(singles) if singles else 0}",
+            *problems,
+        ]) + "\n",
+        encoding="utf-8",
+    )
     text = (Path(dest) / ".git" / "filter-repo" / "commit-map").read_text(encoding="utf-8", errors="surrogateescape")
     (maps / "commit-map").write_text(rewrite_map(text, drops), encoding="utf-8")
     (maps / "drops.txt").write_text(

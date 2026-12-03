@@ -16,11 +16,11 @@ sys.path.insert(0, str(ROOT / "rewrite"))
 
 from spf_rewrite.roles import (
     AuthorDate, AuthorName, BlobBytes, BlobId, CommitId, CommitMap, Entries,
-    MessageBytes, ParentFiles, Rendered, TreeId,
+    MessageBytes, Mode, NewPath, OrigPath, TreeId, TreeMeta,
 )
 from spf_rewrite.rules import Lists, Stop
 from spf_rewrite.sourceguard import SOURCE, TARGET, git_read, refuse_write, target_maps
-from spf_rewrite.transform import Engine, stamp_from, tree_message
+from spf_rewrite.transform import Delta, Engine, stamp_from, tree_message
 
 ZERO: CommitId = "0" * 40
 
@@ -94,40 +94,83 @@ def meta(repo: Path, commit: CommitId) -> CommitMeta:
     }
 
 
-def write_tree(mirror: Path, rendered: Rendered) -> TreeId:
+def diff_changes(commit: CommitId, parent: CommitId | None) -> list[tuple[str, OrigPath, BlobId | None, Mode | None]]:
+    """Source delta against the first parent. The root lists every file as an add."""
+    if parent is None:
+        return [("M", path, blob, mode) for path, (blob, mode) in ls_tree(SOURCE, commit).items()]
+    raw = source_git("diff-tree", "-r", "-z", "--no-commit-id", parent, commit)
+    items = raw.split(b"\0")
+    changes = []
+    index = 0
+    while index < len(items):
+        header = items[index]
+        if not header:
+            index += 1
+            continue
+        parts = header.split()
+        newmode = parts[1].decode("ascii")
+        newsha = parts[3].decode("ascii")
+        status = parts[4].decode("ascii")
+        index += 1
+        path = items[index].decode("utf-8", "surrogateescape")
+        index += 1
+        if status[:1] in ("R", "C"):
+            dest = items[index].decode("utf-8", "surrogateescape")
+            index += 1
+            changes.append(("D", path, None, None))
+            changes.append(("M", dest, newsha, newmode))
+            continue
+        if status == "D":
+            changes.append(("D", path, None, None))
+        else:
+            changes.append(("M", path, newsha, newmode))
+    return changes
+
+
+class MirrorTexts(dict[NewPath, str]):
+    """Parent text loaded when a rewritten file asks for it."""
+
+    def __init__(self, mirror: Path, ancestor: CommitId | None) -> None:
+        super().__init__()
+        self.mirror = mirror
+        self.ancestor = ancestor
+
+    def get(self, path: NewPath, default: str = "") -> str:  # type: ignore[override]
+        if path in self:
+            return super().get(path, default)
+        if not self.ancestor:
+            return default
+        proc = git(self.mirror, "cat-file", "-p", f"{self.ancestor}:{path}", check=False)
+        if proc.returncode != 0:
+            self[path] = ""
+            return default
+        try:
+            text = proc.stdout.decode("utf-8")
+        except UnicodeDecodeError:
+            text = ""
+        self[path] = text
+        return text or default
+
+
+def write_delta(mirror: Path, ancestor: CommitId | None, delta: Delta) -> TreeId:
+    """Copy the mirror parent, then apply this commit's rendered files and deletions."""
     index = tempfile.NamedTemporaryFile(prefix="spf-index-", delete=False)
     index.close()
     env = os.environ.copy()
     env["GIT_INDEX_FILE"] = index.name
     try:
-        git(mirror, "read-tree", "--empty", env=env)
-        for path, (data, mode) in sorted(rendered.items()):
+        if ancestor:
+            git(mirror, "read-tree", ancestor, env=env)
+        else:
+            git(mirror, "read-tree", "--empty", env=env)
+        for path, (data, mode) in sorted(delta.rendered.items()):
             oid = git(mirror, "hash-object", "-w", "--stdin", input_bytes=data).stdout.strip().decode("ascii")
             git(mirror, "update-index", "--add", "--cacheinfo", f"{mode},{oid},{path}", env=env)
+        for path in delta.deleted:
+            git(mirror, "update-index", "--force-remove", "--", path, env=env, check=False)
         return git(mirror, "write-tree", env=env).stdout.strip().decode("ascii")
     finally:
         Path(index.name).unlink(missing_ok=True)
-
-
-def parent_text(mirror: Path, ancestor: CommitId | None) -> ParentFiles:
-    """Rewritten text of the mirror parent, keyed by final path."""
-    if not ancestor:
-        return {}
-    listing = git(mirror, "ls-tree", "-r", "-z", ancestor).stdout
-    files = {}
-    for row in listing.split(b"\0"):
-        if not row:
-            continue
-        meta, path = row.split(b"\t", 1)
-        mode, kind, oid = meta.split()
-        if kind != b"blob" or mode.startswith(b"120"):
-            continue
-        data = git(mirror, "cat-file", "-p", oid.decode()).stdout
-        try:
-            files[path.decode("utf-8", "surrogateescape")] = data.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-    return files
 
 
 def import_commit(engine: Engine, mirror: Path, commit: CommitId, mapping: CommitMap) -> CommitId:
@@ -140,16 +183,23 @@ def import_commit(engine: Engine, mirror: Path, commit: CommitId, mapping: Commi
             raise Stop(f"source parent {parent} is not in the commit map")
         mirror_parents.append(mapped)
     ancestor = mirror_parents[0] if mirror_parents else None
+    source_parent = parents[0] if parents else None
     short = "after-" + ancestor[:7] if ancestor else "after-0000000"
-    rendered, pairs = engine.transform_tree(
-        ls_tree(SOURCE, commit),
+    parent_source = ls_tree(SOURCE, source_parent) if source_parent else {}
+    mirror_paths = ls_tree(mirror, ancestor) if ancestor else {}
+    parent_meta: TreeMeta = {path: (mode, blob, "") for path, (blob, mode) in mirror_paths.items()}
+    delta = engine.apply_delta(
+        diff_changes(commit, source_parent),
+        parent_source,
+        parent_meta,
+        {},
+        MirrorTexts(mirror, ancestor),
         stamp_from(info["adate"]),
         info["author"],
         short,
-        parent_text(mirror, ancestor),
     )
-    message = tree_message(info["message"], pairs)
-    tree = write_tree(mirror, rendered)
+    message = tree_message(info["message"], engine.lists)
+    tree = write_delta(mirror, ancestor, delta)
     cmd = ["commit-tree", tree]
     for parent in mirror_parents:
         cmd.extend(["-p", parent])

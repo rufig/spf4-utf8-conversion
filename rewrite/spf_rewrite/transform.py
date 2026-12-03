@@ -7,13 +7,34 @@ from pathlib import Path
 
 from .roles import (
     AuthorDate, AuthorName, BlobBytes, BlobId, BlobReader, BlobRef, Classified,
-    Entries, Finished, FoldedPath, MessageBytes, MessageText, NewPath, OrigPath,
-    ParentFiles, Rendered, RenamePath, ShortHash, StampRcs,
+    ContentId, Entries, FileText, Finished, FoldedPath, MessageBytes, MessageText, Mode,
+    NewPath, OrigPath, ParentFiles, Rendered, RenamePath, ShortHash, SourceFiles,
+    StampRcs, TreeMeta,
 )
-from .rules import Lists, Stop, finish_paths, is_archive, prepare_paths
+from .rules import (
+    EMPTY_BLOB, Lists, Stop, directory_renamed, finish_paths, forced_relocate,
+    is_archive, is_exe_dll, normalized_stored, prepare_paths, relocate, stored_name,
+    _removed,
+)
 from .text import (
     author_stamp_rcs, classify_bytes, expand_rcs, rewrite_includes, rewrite_message,
 )
+
+
+def content_id(data: BlobBytes) -> ContentId:
+    return hashlib.sha1(data).hexdigest()
+
+
+class Delta:
+    """One commit's carried tree and the file_changes to emit."""
+
+    def __init__(self, meta: TreeMeta, source: SourceFiles, owner: dict[NewPath, OrigPath], texts: ParentFiles, rendered: Rendered, deleted: list[NewPath]) -> None:
+        self.meta = meta
+        self.source = source
+        self.owner = owner
+        self.texts = texts
+        self.rendered = rendered
+        self.deleted = deleted
 
 class Engine:
     def __init__(self, lists: Lists | None = None, read_blob: BlobReader | None = None) -> None:
@@ -21,12 +42,14 @@ class Engine:
         self.read_blob = read_blob
         self.text_cache: dict[tuple[str, FoldedPath], Classified] = {}
         self.archive_cache: dict[BlobId, list[tuple[OrigPath, BlobBytes]]] = {}
+        self.blob_reads: set[BlobId] = set()
 
     def load(self, blob_id: BlobRef) -> BlobBytes:
         if isinstance(blob_id, tuple) and blob_id[0] == "raw":
             return blob_id[1]
         if self.read_blob is None:
             raise Stop("no blob reader")
+        self.blob_reads.add(blob_id)
         return self.read_blob(blob_id)
 
     def extract(self, blob_id: BlobId, data: BlobBytes) -> list[tuple[OrigPath, BlobBytes]]:
@@ -76,38 +99,185 @@ class Engine:
                 items[dest] = (marker, mode)
         return finish_paths(self.lists, items)
 
+    def _render(self, path: NewPath, blob_id: BlobRef, mode: Mode, when: StampRcs, author: AuthorName, parent_short: ShortHash, previous: FileText, present: set[NewPath], origin: set[OrigPath]) -> tuple[BlobBytes, Mode, FileText | None]:
+        data = self.load(blob_id)
+        if mode.startswith("120"):
+            return data, mode, None
+        kind, text = self.body(path, blob_id, data)
+        if kind == "binary" or text is None:
+            return data, mode, None
+        if "INCLUDE" in text or "REQUIRE" in text or 'S" ' in text:
+            text = rewrite_includes(text, self.lists, present, origin)
+        if "$Date$" in text or "$Revision$" in text or "$Id$" in text:
+            # Parent text is keyed by the stored path. A rename finds none
+            # at the new path, so each bare keyword is expanded fresh and
+            # $Id$ names the new path. An already expanded keyword stays.
+            text = expand_rcs(text, path, when, author, parent_short, previous)
+        return text.encode("utf-8"), mode, text
+
+    def apply_delta(self, changes: list[tuple[str, OrigPath, BlobId | None, Mode | None]], parent_source: SourceFiles, parent_meta: TreeMeta, parent_owner: dict[NewPath, OrigPath], parent_texts: ParentFiles, when: StampRcs, author: AuthorName, parent_short: ShortHash) -> Delta:
+        """Normalize and decode the commit delta. Untouched target files stay carried."""
+        self.blob_reads = set()
+        self.planned_sources: set[OrigPath] = set()
+        source = dict(parent_source)
+        removed: list[OrigPath] = []
+        modified: list[tuple[OrigPath, BlobId, Mode, bool]] = []
+        for kind, path, blob, mode in changes:
+            if kind == "D":
+                source.pop(path, None)
+                removed.append(path)
+                continue
+            if blob is None or mode is None or mode.startswith("160"):
+                source.pop(path, None)
+                removed.append(path)
+                continue
+            modified.append((path, blob, mode, path not in parent_source))
+            source[path] = (blob, mode)
+        for path, (blob, mode) in source.items():
+            if any(item[0] == path for item in modified):
+                continue
+            for stored, who in parent_owner.items():
+                if who != path or stored not in parent_meta:
+                    continue
+                origin_blob = parent_meta[stored][2]
+                if origin_blob and origin_blob != blob:
+                    modified.append((path, blob, mode, False))
+                    break
+        origin_paths = set(source)
+        meta = dict(parent_meta)
+        owner = dict(parent_owner)
+        texts = dict(parent_texts)
+        deleted: set[NewPath] = set()
+
+        def drop_owned(source_path: OrigPath) -> None:
+            for stored, who in list(owner.items()):
+                if who != source_path:
+                    continue
+                deleted.add(stored)
+                meta.pop(stored, None)
+                owner.pop(stored, None)
+                texts.pop(stored, None)
+
+        def delete_stored(stored: NewPath) -> None:
+            if stored not in meta and stored not in owner:
+                return
+            deleted.add(stored)
+            meta.pop(stored, None)
+            owner.pop(stored, None)
+            texts.pop(stored, None)
+
+        for path in removed:
+            relocated = forced_relocate(path)
+            if (
+                _removed(self.lists, relocated)
+                or is_exe_dll(relocated)
+                or is_archive(path)
+                or is_archive(relocated)
+            ):
+                drop_owned(path)
+                continue
+            stored = normalized_stored(self.lists, path)
+            if directory_renamed(self.lists, path) and stored in parent_meta:
+                raise Stop(f"removing {path} stops because {stored} is already in the target")
+            if directory_renamed(self.lists, path):
+                drop_owned(path)
+            else:
+                delete_stored(stored)
+
+        planned: list[tuple[OrigPath, NewPath, BlobRef, Mode, BlobId]] = []
+
+        def plan_file(path: OrigPath, blob: BlobId, mode: Mode, is_new: bool) -> None:
+            self.planned_sources.add(path)
+            relocated = relocate(path, origin_paths)
+            if relocated is None:
+                drop_owned(path)
+                return
+            if blob == EMPTY_BLOB or _removed(self.lists, relocated):
+                drop_owned(path)
+                return
+            if is_exe_dll(relocated):
+                if relocated not in self.lists.exe and path not in self.lists.exe:
+                    raise Stop(f"new exe or dll is not on a list: {relocated}")
+                drop_owned(path)
+                return
+            if is_archive(relocated) or is_archive(path):
+                spec = self.lists.archives.get(relocated) or self.lists.archives.get(path)
+                if spec is None and (relocated in self.lists.tip_archives or path in self.lists.tip_archives):
+                    raise Stop(f"archive at the tip has no unpack or remove decision: {relocated}")
+                if spec is None or spec[0] == "remove":
+                    drop_owned(path)
+                    return
+                drop_owned(path)
+                data = self.load(blob)
+                for name, payload in self.extract(blob, data):
+                    dest = spec[1].rstrip("/") + "/" + name
+                    if dest in origin_paths:
+                        raise Stop(f"unpacked file collides with {dest}")
+                    planned.append((path, stored_name(self.lists, dest), ("raw", payload), mode, blob))
+                return
+            if forced_relocate(path) != path and not is_new and stored_name(self.lists, relocated) not in meta:
+                absent = stored_name(self.lists, relocated)
+                raise Stop(f"{path} was changed and {absent} is absent from the target")
+            planned.append((path, stored_name(self.lists, relocated), blob, mode, blob))
+
+        for path, blob, mode, is_new in modified:
+            plan_file(path, blob, mode, is_new)
+
+        seen: dict[NewPath, OrigPath] = {}
+        for source_path, stored, _blob, _mode, _origin in planned:
+            other_new = seen.get(stored)
+            if other_new is not None and other_new != source_path:
+                raise Stop(f"path collision: {source_path} and {other_new} both become {stored}")
+            seen[stored] = source_path
+            other = owner.get(stored)
+            if other is not None and other != source_path and other in origin_paths:
+                if relocate(other, origin_paths) is not None:
+                    raise Stop(f"path collision: {source_path} and {other} both become {stored}")
+                drop_owned(other)
+            if other is None and stored in meta and source_path not in parent_source:
+                live = [
+                    candidate for candidate in origin_paths
+                    if candidate != source_path
+                    and (moved := relocate(candidate, origin_paths)) is not None
+                    and stored_name(self.lists, moved) == stored
+                ]
+                if live:
+                    raise Stop(f"path collision: {source_path} and {live[0]} both become {stored}")
+
+        present = set(parent_meta) | {stored for _source, stored, _blob, _mode, _origin in planned}
+        rendered: Rendered = {}
+        for source_path, stored, blob, mode, origin in planned:
+            data, out_mode, text = self._render(
+                stored, blob, mode, when, author, parent_short,
+                parent_texts.get(stored, ""), present, origin_paths,
+            )
+            previous = parent_meta.get(stored)
+            meta[stored] = (out_mode, content_id(data), origin)
+            owner[stored] = source_path
+            if text is None:
+                texts.pop(stored, None)
+            else:
+                texts[stored] = text
+            if previous is None or previous[0] != out_mode or previous[1] != content_id(data):
+                rendered[stored] = (data, out_mode)
+        gone = sorted(path for path in deleted if path not in meta)
+        return Delta(meta, source, owner, texts, rendered, gone)
+
     def transform_tree(self, entries: Entries, when: StampRcs, author: AuthorName, parent_short: ShortHash, parent_files: ParentFiles | None = None) -> tuple[Rendered, list[RenamePath]]:
-        """entries: path -> (blob_id, mode). Returns (path -> (bytes, mode), pairs).
-
-        parent_files maps a final path to the rewritten text of the first parent.
-        """
+        """Whole source tree, used by the tip check. History passes only the commit delta."""
         parent_files = parent_files or {}
-        finished, pairs = self.prepare_tree(entries)
-        rendered = {}
-        for path, (blob_id, mode) in finished.items():
-            data = self.load(blob_id)
-            if mode.startswith("120"):
-                rendered[path] = (data, mode)
-                continue
-            kind, text = self.body(path, blob_id, data)
-            if kind == "binary":
-                rendered[path] = (data, mode)
-                continue
-            if "INCLUDE" in text or "REQUIRE" in text or 'S" ' in text:
-                text = rewrite_includes(text, self.lists)
-            if "$Date$" in text or "$Revision$" in text or "$Id$" in text:
-                # Parent text is keyed by the stored path. A rename finds none
-                # at the new path, so each bare keyword is expanded fresh and
-                # $Id$ names the new path. An already expanded keyword stays.
-                text = expand_rcs(
-                    text, path, when, author, parent_short, parent_files.get(path, ""),
-                )
-            rendered[path] = (text.encode("utf-8"), mode)
-        return rendered, pairs
+        changes = [("M", path, blob, mode) for path, (blob, mode) in entries.items()]
+        delta = self.apply_delta(changes, {}, {}, {}, parent_files, when, author, parent_short)
+        pairs = []
+        for stored, source in delta.owner.items():
+            moved = forced_relocate(source)
+            if stored != moved and not is_archive(moved):
+                pairs.append((moved, stored))
+        return delta.rendered, pairs
 
 
-def tree_message(message: MessageText | MessageBytes, pairs: list[RenamePath]) -> MessageBytes:
-    return rewrite_message(message, pairs)
+def tree_message(message: MessageText | MessageBytes, lists: Lists) -> MessageBytes:
+    return rewrite_message(message, lists)
 
 
 def stamp_from(author_date: AuthorDate | bytes) -> StampRcs:
