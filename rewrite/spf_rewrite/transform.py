@@ -177,9 +177,10 @@ class Engine:
                 drop_owned(path)
                 continue
             stored = normalized_stored(self.lists, path)
-            if directory_renamed(self.lists, path) and stored in parent_meta:
+            case_only = path.casefold() == stored.casefold()
+            if directory_renamed(self.lists, path) and stored in parent_meta and not case_only:
                 raise Stop(f"removing {path} stops because {stored} is already in the target")
-            if directory_renamed(self.lists, path):
+            if directory_renamed(self.lists, path) and not case_only:
                 drop_owned(path)
             else:
                 delete_stored(stored)
