@@ -108,6 +108,10 @@ def _only_curly_quotes(data: BlobBytes) -> bool:
     return any(byte >= 128 for byte in data) and all(byte < 128 or byte in (0x91, 0x92) for byte in data)
 
 
+XML_MIXED = "devel/~ac/lib/lin/xml/xml.f"
+XML_CP866_SENTENCE = "ниже то же самое, без выделения памяти".encode("cp866")
+
+
 def classify_bytes(lists: Lists, path: OrigPath, data: BlobBytes) -> Classified:
     """Return ('binary', None) or ('text', unicode) or raise Stop."""
     folded = path.casefold()
@@ -124,6 +128,8 @@ def classify_bytes(lists: Lists, path: OrigPath, data: BlobBytes) -> Classified:
     if name not in ENCA_OK:
         if _only_curly_quotes(data):
             charset = "cp1252"
+        elif (mixed := _decode_xml_mixed(path, data)) is not None:
+            return "text", mixed
         else:
             raise Stop(f"unclassified encoding {name!r}: {path}")
     else:
@@ -208,6 +214,22 @@ def _mime_line(line: SourceLine) -> FileText | None:
     prefix = line[:match.start(1)].decode("cp1251")
     suffix = line[match.end(1):].decode("cp1251")
     return prefix + as_koi + suffix
+
+
+def _decode_xml_mixed(path: OrigPath, data: BlobBytes) -> FileText | None:
+    """CP866 comment inside the Windows-1251 xml.f blob, or None."""
+    if path.casefold() != XML_MIXED.casefold() or XML_CP866_SENTENCE not in data:
+        return None
+    pieces = []
+    for line in data.splitlines():
+        if XML_CP866_SENTENCE in line:
+            pieces.append(line.decode("cp866"))
+        else:
+            pieces.append(line.decode("cp1251"))
+    text = "\n".join(pieces)
+    if data.endswith(b"\n"):
+        text += "\n"
+    return _finish_text(path, text, from_cp1251=True)
 
 
 def _prepare_literals(path: OrigPath, data: BlobBytes, charset: Charset) -> FileText:

@@ -91,6 +91,8 @@ Comments and other prose in that file follow the file encoding.
 
    `devel/~ac/lib/string/mime-decode.f` line 223 keeps the form `S" …"`. It sits in the `(` … `)` comment that begins at line 205, so the phrase is not rewritten to hex. The bytes inside that `S"` are KOI8-R, and the rest of the file is Windows-1251. Those quoted bytes are decoded as KOI8-R, so the UTF-8 text reads `Это тема в кодировке koi8-r без mime-кодирования`. No other line in the tree is a KOI8-R sentence stored inside a Windows-1251 file.
 
+   `devel/~ac/lib/lin/xml/xml.f` at `d5ddf02d` stores one comment as CP866 and the other comments as Windows-1251. `enca` does not name this blob. The CP866 comment is `ниже то же самое, без выделения памяти`. The other comments stay Windows-1251, including `Разбор XML через библиотеку LIBXML2`. A revision of this path that `enca` names stays on that name.
+
 6. User-visible text is converted as text. That includes GUI captions in `devel/~day/wfl/examples/menu.f`, and the HTML emitters `devel/~ygrek/prog/fhlp/convert.f`, `devel/~ygrek/doc/fhlp/makechm.f`, and `devel/~ygrek/doc/fhlp/index.ru.htm`.
 
 Fail closed. A text blob that is not ASCII, UTF-8, or one of the encodings above is an error and is listed. It is not copied through and it is not guessed. Binaries are identified independently of `enca` (NUL alone is not enough, because UTF-16 text has NULs). Binaries that are not removed in R5 pass through unchanged.
