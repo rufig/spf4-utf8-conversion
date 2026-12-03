@@ -6,6 +6,7 @@ passes the fresh clone as both --source and --target, and refuses a target
 whose Git directory is this repository.
 """
 
+import argparse
 import io
 import json
 import shutil
@@ -63,7 +64,7 @@ from spf_rewrite.roles import (
 from spf_rewrite.rules import (
     Lists, Stop, collect_ever_added, ever_added_file, parse_added_log, write_ever_added,
 )
-from spf_rewrite.sourceguard import SOURCE, TARGET, TEST_DIR, refuse_write, target_maps
+from spf_rewrite.sourceguard import SOURCE, TARGET, TEST_DIR, enable_git_trace, refuse_write, target_maps
 from spf_rewrite.transform import Engine, content_id, stamp_from, tree_message
 
 ZERO: CommitId = "0" * 40
@@ -85,10 +86,12 @@ def absolute_git_dir(path: Path) -> Path:
     return Path(proc.stdout.strip()).resolve()
 
 
-def clone_for_rewrite(dest: Path) -> None:
+def clone_for_rewrite(dest: Path, force: bool = False) -> None:
     refuse_write(dest)
     if dest.exists():
-        raise SystemExit(f"refusing to reuse {dest}; remove it and run again")
+        if not force:
+            raise SystemExit(f"refusing to reuse {dest}; remove it or pass --force")
+        shutil.rmtree(dest)
     subprocess.run(
         ["git", "clone", "--no-local", str(SOURCE), str(dest)],
         check=True,
@@ -165,9 +168,23 @@ def rewrite_map(text: MapText, drops: DropMap) -> MapText:
     return "\n".join(lines) + "\n"
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Rewrite master of a fresh clone.")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="remove the target repository if it exists, then rewrite it again",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print each git command before it runs",
+    )
+    args = parser.parse_args(argv)
+    if args.verbose:
+        enable_git_trace()
     dest = TARGET
-    clone_for_rewrite(dest)
+    clone_for_rewrite(dest, force=args.force)
     lists = Lists()
     tip = subprocess.check_output(
         ["git", "-C", str(dest), "ls-tree", "-r", "--name-only", "master"],

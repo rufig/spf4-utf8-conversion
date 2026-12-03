@@ -1,15 +1,14 @@
 """Convert the R10 extraction and roughly check the result.
 
 The converted repository is left at /tmp/spf4-extraction.utf8 so its log
-can be compared with /tmp/spf4-extraction.orig. A second run checks the
-existing conversion and does not rebuild it. Pass --force to remove the
-target and convert again.
+can be compared with /tmp/spf4-extraction.orig. A second run leaves that
+target in place and only checks it. --force removes the target and converts
+it again. --verbose prints each git command before it runs.
 """
 
 import argparse
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -24,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "rewrite"))
 
 from spf_rewrite.roles import BlobBytes, CommitId, CommitMap, OrigPath
-from spf_rewrite.sourceguard import target_maps
+from spf_rewrite.sourceguard import enable_git_trace, target_maps
 from spf_rewrite.text import _is_binary_ext, _is_binary_magic
 
 MAP = target_maps(UTF8) / "commit-map"
@@ -39,14 +38,17 @@ def orig_head() -> CommitId:
     return git(ORIG, "rev-parse", "master").decode().strip()
 
 
-def convert(force: bool = False) -> None:
-    if UTF8.exists():
-        if not force:
-            raise SystemExit(f"{UTF8} already exists; pass --force to convert again")
-        shutil.rmtree(UTF8)
+def convert(force: bool = False, verbose: bool = False) -> None:
+    if UTF8.exists() and not force:
+        raise SystemExit(f"{UTF8} already exists; pass --force to convert again")
+    argv: list[str] = []
+    if force:
+        argv.append("--force")
+    if verbose:
+        argv.append("--verbose")
     before = orig_head()
     import rewrite_history
-    rewrite_history.main()
+    rewrite_history.main(argv)
     after = orig_head()
     if after != before:
         raise SystemExit("the extraction repository was modified")
@@ -298,11 +300,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="remove the target repository if it exists, then convert it again",
     )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print each git command before it runs",
+    )
     args = parser.parse_args(argv)
+    if args.verbose:
+        enable_git_trace()
     if not (ORIG / ".git").exists():
         raise SystemExit(f"missing {ORIG}; run rewrite/extract_r10.py first")
     if args.force or not UTF8.exists():
-        convert(force=args.force)
+        convert(force=args.force, verbose=args.verbose)
     else:
         print(f"using existing {UTF8}")
     problems = check()
