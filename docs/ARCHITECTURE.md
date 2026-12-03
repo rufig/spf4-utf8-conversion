@@ -25,7 +25,7 @@ rewrite/
 
 `rewrite_history.py` and `import_forward.py` both call it. A later source commit is transformed the same way as a commit inside the history rewrite, over the whole tree of that commit.
 
-The path stage runs first, on the whole tree: prefix moves, removals, archive unpack, directory and file renames, then a stop when two files would land on one path. Content runs on each surviving file. Decoding is cached by source blob id and path, and the cache stores the text before include operands and RCS keywords are expanded. Those two edits depend on the commit, so the same source blob can expand differently in two commits. Include spelling comes from `case-spelling.txt`, fixed from the source tip. An operand keeps its path segments. A relative operand that matches a listed path takes that stored spelling, whether or not the file is in this commit. A bare name stays as written.
+The path stage runs first, on the whole tree: prefix moves, removals, archive unpack, directory and file renames, then a stop when two files would land on one path. Content runs on each surviving file. Decoding is cached by source blob id and path, and the cache stores the text before include operands and RCS keywords are expanded. Those two edits depend on the commit, so the same source blob can expand differently in two commits. `case-spelling.txt` is fixed from the source tip. A path that no other list decides takes a matching file line, or a matching directory prefix, from that list. Include spelling uses the same list. An operand keeps its path segments. A relative operand that matches a listed path takes that stored spelling, whether or not the file is in this commit. A bare name stays as written.
 
 Symlinks are copied unchanged. A binary classification is copied unchanged. Text is decoded, then declarations and line endings are applied, then include operands, then every bare `$Date$`, `$Revision$`, and `$Id$`. A keyword whose rewritten parent already has an expansion reuses that parent's first value. The parent text is keyed by the stored path. A rename finds none at the new path, so each bare keyword is expanded fresh and `$Id$` names the new path. An already expanded keyword stays.
 
@@ -57,7 +57,7 @@ The files in `rewrite/lists/` are the record of decisions already made. A line t
 | `explicit-renames.txt` | One old path and its new path |
 | `directory-renames.txt`, `directory-stay.txt` | Directory prefixes that change, and all-caps names that stay |
 | `frozen-names.txt` | Paths whose spelling is left as stored |
-| `case-spelling.txt` | Stored directory or file spelling for an include operand. A directory line ends with `/`. The first line is `# tip` and the source tip hash |
+| `case-spelling.txt` | Stored spelling of a file, or of a directory prefix, when no other list decides the path. The same lines spell include operands. A directory line ends with `/`. The first line is `# tip` and the source tip hash |
 
 An archive at the tip with no line stops. An archive absent from the tip with no line is removed. A `.exe` or `.dll` on neither executable list stops until its path is appended, and is then deleted. An all-caps directory component on neither directory list stops.
 

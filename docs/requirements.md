@@ -185,6 +185,8 @@ These directories are renamed by an explicit decision:
 
 `COP-93`, `FSL`, and `CFASM` stay as stored.
 
+A path that is not removed, and that is not on the frozen or explicit rename list, is also matched against `case-spelling.txt`. Matching ignores letter case. A file line supplies the whole stored path. A directory line supplies that prefix, and the basename rules still apply to the remainder. `lib/EXT/OTHER.F` becomes `lib/ext/other.f` because `lib/ext/` is listed. `devel/~pinka/lib/words.f` becomes `devel/~pinka/lib/Words.f` because that file line is the stored spelling. An all-caps directory on this list does not stop the run.
+
 Include operands are updated to the new spelling. A directory that is already lowercase stays, and a source spelling that differs only in case is rewritten to that stored name (`~MAK` to `~mak`, `~mOleg` to `~moleg`, `lib\EXT` to `lib/ext`). On `master` these renames do not meet an existing directory of the new name.
 
 On `master`, lowercasing extensions and all-caps basenames does not make two paths in the same commit equal.

@@ -107,6 +107,24 @@ def _all_caps_component(name: Component) -> bool:
     return bool(letters) and all(c.isupper() for c in letters)
 
 
+def _apply_case_spelling(lists: Lists, path: OrigPath) -> tuple[NewPath, bool]:
+    """Stored spelling from the case list. The bool is true when a file line matches."""
+    recorded_file = lists.case_files.get(path.casefold())
+    if recorded_file is not None:
+        return recorded_file, True
+    parts = path.split("/")
+    spelled = parts[:]
+    for index_at in range(1, len(parts)):
+        prefix = "/".join(parts[:index_at]) + "/"
+        recorded = lists.case_dirs.get(prefix.casefold())
+        if recorded is None:
+            continue
+        listed = recorded.rstrip("/").split("/")
+        if len(listed) == index_at:
+            spelled[:index_at] = listed
+    return "/".join(spelled), False
+
+
 def _rename_basename(lists: Lists, path: OrigPath, base: Component) -> Component:
     if path in lists.frozen:
         return base
@@ -176,17 +194,25 @@ def finish_paths(lists: Lists, items: TreeItems) -> tuple[Finished, list[RenameP
             if hit is not None:
                 new = hit
         parts = new.split("/")
-        for part in parts[:-1]:
-            if _all_caps_component(part) and part not in lists.stay:
-                raise Stop(f"all-caps directory is not on the rename or stay list: {new}")
+        for index_at, part in enumerate(parts[:-1]):
+            if not _all_caps_component(part) or part in lists.stay:
+                continue
+            prefix = "/".join(parts[: index_at + 1]) + "/"
+            if prefix.casefold() in lists.case_dirs:
+                continue
+            raise Stop(f"all-caps directory is not on the rename or stay list: {new}")
         if new in lists.frozen:
             final = new
         elif new in lists.explicit:
             final = lists.explicit[new]
         else:
-            parent, _, base = new.rpartition("/")
-            base = _rename_basename(lists, new, base)
-            final = f"{parent}/{base}" if parent else base
+            cased, file_hit = _apply_case_spelling(lists, new)
+            if file_hit:
+                final = cased
+            else:
+                parent, _, base = cased.rpartition("/")
+                base = _rename_basename(lists, new, base)
+                final = f"{parent}/{base}" if parent else base
         if final in renamed:
             raise Stop(f"path collision: {path} and another file both become {final}")
         renamed[final] = (blob, path)
