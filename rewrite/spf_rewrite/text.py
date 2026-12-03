@@ -129,6 +129,11 @@ def _only_curly_quotes(data: BlobBytes) -> bool:
 
 XML_MIXED = "devel/~ac/lib/lin/xml/xml.f"
 XML_CP866_SENTENCE = "ниже то же самое, без выделения памяти".encode("cp866")
+WFUNC_MIXED = "devel/~day/wfl/lib/wfunc.f"
+WFUNC_CP866_LINES = (
+    "расширить знак 16 -> 32".encode("cp866"),
+    "отрицательное число".encode("cp866"),
+)
 
 
 def detect_encoding(data: BlobBytes) -> Charset:
@@ -153,7 +158,7 @@ def detect_encoding(data: BlobBytes) -> Charset:
         return charset
     if _only_curly_quotes(data):
         return "cp1252"
-    if XML_CP866_SENTENCE in data:
+    if XML_CP866_SENTENCE in data or any(sentence in data for sentence in WFUNC_CP866_LINES):
         return "mixed"
     raise Stop(f"unclassified encoding {name!r}")
 
@@ -176,6 +181,8 @@ def classify_bytes(lists: Lists, path: OrigPath, data: BlobBytes) -> Classified:
         return "binary", None
     if charset == "mixed":
         mixed = _decode_xml_mixed(path, data)
+        if mixed is None:
+            mixed = _decode_wfunc_mixed(path, data)
         if mixed is None:
             raise Stop(f"unclassified encoding 'unknown': {path}")
         return "text", mixed
@@ -258,6 +265,24 @@ def _decode_xml_mixed(path: OrigPath, data: BlobBytes) -> FileText | None:
     pieces = []
     for line in data.splitlines():
         if XML_CP866_SENTENCE in line:
+            pieces.append(line.decode("cp866"))
+        else:
+            pieces.append(line.decode("cp1251"))
+    text = "\n".join(pieces)
+    if data.endswith(b"\n"):
+        text += "\n"
+    return _finish_text(path, text, from_cp1251=True)
+
+
+def _decode_wfunc_mixed(path: OrigPath, data: BlobBytes) -> FileText | None:
+    """CP866 comments inside the Windows-1251 wfunc.f blob, or None."""
+    if path.casefold() != WFUNC_MIXED.casefold():
+        return None
+    if not any(sentence in data for sentence in WFUNC_CP866_LINES):
+        return None
+    pieces = []
+    for line in data.splitlines():
+        if any(sentence in line for sentence in WFUNC_CP866_LINES):
             pieces.append(line.decode("cp866"))
         else:
             pieces.append(line.decode("cp1251"))

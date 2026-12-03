@@ -93,6 +93,8 @@ Comments and other prose in that file follow the file encoding.
 
    `devel/~ac/lib/lin/xml/xml.f` at `d5ddf02d` stores one comment as CP866 and the other comments as Windows-1251. `enca` does not name this blob. The CP866 comment is `ниже то же самое, без выделения памяти`. The other comments stay Windows-1251, including `Разбор XML через библиотеку LIBXML2`. A revision of this path that `enca` names stays on that name.
 
+   `devel/~day/wfl/lib/wfunc.f` at `95bfaf05` stores two comments as CP866 and the other comments as Windows-1251. `enca` does not name this blob. The CP866 comments are `расширить знак 16 -> 32` and `отрицательное число`. The other comments stay Windows-1251, including `Получить размер десктопа`. The same two comments are Windows-1251 in the surrounding revisions, which `enca` names.
+
 6. User-visible text is converted as text. That includes GUI captions in `devel/~day/wfl/examples/menu.f`, and the HTML emitters `devel/~ygrek/prog/fhlp/convert.f`, `devel/~ygrek/doc/fhlp/makechm.f`, and `devel/~ygrek/doc/fhlp/index.ru.htm`.
 
 Fail closed. A text blob that is not ASCII, UTF-8, or one of the encodings above is an error and is listed. It is not copied through and it is not guessed. Binaries are identified independently of `enca` (NUL alone is not enough, because UTF-16 text has NULs). Binaries that are not removed in R5 pass through unchanged.
