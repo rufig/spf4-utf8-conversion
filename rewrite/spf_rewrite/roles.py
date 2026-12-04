@@ -36,7 +36,7 @@ IncludeOperand = str # path written as a lexeme, including after INCLUDE, REQUIR
 
 StampRcs = str # YYYY/MM/DD HH:MM:SS written into a fresh $Date$ or $Id$
 AuthorName = str # author name copied from the commit
-ShortHash = str # after- plus 7 hex, or after-0000000
+ShortHash = str # since- plus 7 hex of the source commit id
 AuthorDate = str # git raw date: unix timestamp, a space, and the zone
 MessageText = str # decoded commit message
 MessageBytes = bytes # commit message bytes, UTF-8 or Windows-1251

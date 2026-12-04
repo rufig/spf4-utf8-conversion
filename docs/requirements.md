@@ -236,9 +236,7 @@ The fields are:
 - `{dt}` is the author date of the commit being rewritten, in UTC, as `YYYY/MM/DD HH:MM:SS`.
 - `{filename}` is the repository path, with forward slashes.
 - `{author}` is the git author name.
-- `{short_hash}` is `after-` plus the 7-digit id of the parent in the rewritten history, for example `after-a1b2c3d`. A merge uses the first parent. A root commit uses `after-0000000`.
-
-The hash names the parent because the rewritten commit's own id does not exist yet while its tree is being built. Parents are rewritten first, so the new parent id is known.
+- `{short_hash}` is `since-` plus the 7-digit id of the source commit being rewritten, for example `since-601026a`. `$Revision$` and `$Id$` both use this field.
 
 ## R7. Commit messages
 
@@ -278,7 +276,7 @@ Each imported commit is recoded from UTF-8 to Windows-1251, and only for plain t
 - `ForthGUID.txt` is UTF-8 text without NUL bytes. `ForthGUID.bin` is unchanged.
 - `readline.f` is unchanged apart from the line-ending rule.
 - The `CONV.F` tables are explicit bytes in the original encoding, and the surrounding prose is UTF-8. `devel/~ac/lib/string/mime-decode.f` line 223 is still an `S"` string, in UTF-8, and the quoted text is `Это тема в кодировке koi8-r без mime-кодирования`. Live `[CHAR]` of a Windows-1251 character in `lowercase.f` and both `uppercase.f` files is `0xHH`. At `601026a4`, `lib/ext/uppercase.f` is UTF-8 and keeps `[CHAR] а` and `[CHAR] я`.
-- Every bare `$Id$`, `$Date$`, and `$Revision$` in a blob is expanded as in R6. A keyword that the rewritten parent already expanded keeps that parent's first value. A root commit uses `after-0000000`.
+- Every bare `$Id$`, `$Date$`, and `$Revision$` in a blob is expanded as in R6. A keyword that the rewritten parent already expanded keeps that parent's first value. A fresh `$Revision$` and a fresh `$Id$` use `since-` and the source commit id.
 - `urimap-rules.f.xml` declares UTF-8.
 - No in-scope text blob fails the R2 classification.
 - A commit map exists for every kept source commit, and the forward importer can add one new source commit onto a rewritten clone.

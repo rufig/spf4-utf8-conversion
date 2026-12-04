@@ -121,7 +121,7 @@ class Engine:
                 items[dest] = (marker, mode)
         return finish_paths(self.lists, items)
 
-    def _render(self, path: NewPath, blob_id: BlobRef, mode: Mode, when: StampRcs, author: AuthorName, parent_short: ShortHash, previous: FileText) -> tuple[BlobBytes, Mode, FileText | None]:
+    def _render(self, path: NewPath, blob_id: BlobRef, mode: Mode, when: StampRcs, author: AuthorName, short_hash: ShortHash, previous: FileText) -> tuple[BlobBytes, Mode, FileText | None]:
         data = self.load(blob_id)
         if mode.startswith("120"):
             return data, mode, None
@@ -134,10 +134,10 @@ class Engine:
             # Parent text is keyed by the stored path. A rename finds none
             # at the new path, so each bare keyword is expanded fresh and
             # $Id$ names the new path. An already expanded keyword stays.
-            text = expand_rcs(text, path, when, author, parent_short, previous)
+            text = expand_rcs(text, path, when, author, short_hash, previous)
         return text.encode("utf-8"), mode, text
 
-    def apply_delta(self, changes: list[tuple[str, OrigPath, BlobId | None, Mode | None]], parent_source: SourceFiles, parent_meta: TreeMeta, parent_owner: dict[NewPath, OrigPath], parent_texts: ParentFiles, when: StampRcs, author: AuthorName, parent_short: ShortHash, stale: set[OrigPath] | None = None) -> Delta:
+    def apply_delta(self, changes: list[tuple[str, OrigPath, BlobId | None, Mode | None]], parent_source: SourceFiles, parent_meta: TreeMeta, parent_owner: dict[NewPath, OrigPath], parent_texts: ParentFiles, when: StampRcs, author: AuthorName, short_hash: ShortHash, stale: set[OrigPath] | None = None) -> Delta:
         """Normalize and decode the commit delta. Untouched target files stay carried.
 
         stale is the source paths a dropped parent changed without changing the
@@ -271,7 +271,7 @@ class Engine:
         rendered: Rendered = {}
         for source_path, stored, blob, mode, origin in planned:
             data, out_mode, text = self._render(
-                stored, blob, mode, when, author, parent_short,
+                stored, blob, mode, when, author, short_hash,
                 parent_texts.get(stored, ""),
             )
             previous = parent_meta.get(stored)
@@ -286,11 +286,11 @@ class Engine:
         gone = sorted(path for path in deleted if path not in meta)
         return Delta(meta, source, owner, texts, rendered, gone)
 
-    def transform_tree(self, entries: Entries, when: StampRcs, author: AuthorName, parent_short: ShortHash, parent_files: ParentFiles | None = None) -> tuple[Rendered, list[RenamePath]]:
+    def transform_tree(self, entries: Entries, when: StampRcs, author: AuthorName, short_hash: ShortHash, parent_files: ParentFiles | None = None) -> tuple[Rendered, list[RenamePath]]:
         """Whole source tree, used by the tip check. History passes only the commit delta."""
         parent_files = parent_files or {}
         changes = [("M", path, blob, mode) for path, (blob, mode) in entries.items()]
-        delta = self.apply_delta(changes, {}, {}, {}, parent_files, when, author, parent_short)
+        delta = self.apply_delta(changes, {}, {}, {}, parent_files, when, author, short_hash)
         pairs = []
         for stored, source in delta.owner.items():
             moved = forced_relocate(source)

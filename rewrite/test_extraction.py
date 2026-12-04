@@ -248,9 +248,9 @@ def check() -> list[str]:
     if kkv_path in present:
         page = blob(kkv_path)
         text = page.decode("utf-8")
-        if not text.startswith("\\ $Id: devel/~ygrek/lib/fun/kkv.f,v after-"):
+        if not text.startswith("\\ $Id: devel/~ygrek/lib/fun/kkv.f,v since-"):
             fail("kkv.f did not expand $Id$")
-        if text.count("$Revision: after-") < 2:
+        if text.count("$Revision: since-") < 2:
             fail("kkv.f did not expand both $Revision$ keywords")
         if not re.search(r"\$Date: \d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} \$ SLITERAL", text):
             fail("kkv.f did not expand $Date$")

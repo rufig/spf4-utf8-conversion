@@ -184,7 +184,6 @@ def import_commit(engine: Engine, mirror: Path, commit: CommitId, mapping: Commi
         mirror_parents.append(mapped)
     ancestor = mirror_parents[0] if mirror_parents else None
     source_parent = parents[0] if parents else None
-    short = "after-" + ancestor[:7] if ancestor else "after-0000000"
     parent_source = ls_tree(SOURCE, source_parent) if source_parent else {}
     mirror_paths = ls_tree(mirror, ancestor) if ancestor else {}
     parent_meta: TreeMeta = {path: (mode, blob, "") for path, (blob, mode) in mirror_paths.items()}
@@ -196,7 +195,7 @@ def import_commit(engine: Engine, mirror: Path, commit: CommitId, mapping: Commi
         MirrorTexts(mirror, ancestor),
         stamp_from(info["adate"]),
         info["author"],
-        short,
+        "since-" + commit[:7],
     )
     message = tree_message(info["message"], engine.lists)
     tree = write_delta(mirror, ancestor, delta)

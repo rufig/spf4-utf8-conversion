@@ -59,7 +59,7 @@ fr = load_git_filter_repo()
 
 from spf_rewrite.roles import (
     BlobBytes, BlobId, CommitId, DropMap, DropTarget, MapText, Mark, Mode, NewPath,
-    OrigPath, ShortHash, SourceFiles, TreeMeta,
+    OrigPath, SourceFiles, TreeMeta,
 )
 from spf_rewrite.rules import (
     Lists, Stop, collect_ever_added, ever_added_file, parse_added_log, write_ever_added,
@@ -243,14 +243,6 @@ def main(argv: list[str] | None = None) -> None:
             parent = parent.decode("ascii")
         return resolve_drop(parent, drops), len(parents)
 
-    def parent_short(ancestor: DropTarget | None) -> ShortHash:
-        if ancestor is None:
-            return "after-0000000"
-        renamed = holder["filter"]._get_rename(ancestor.encode("ascii"))
-        if not renamed:
-            return "after-0000000"
-        return "after-" + renamed[:7].decode("ascii")
-
     def mark_for(data: BlobBytes) -> Mark:
         sha = content_id(data)
         if sha not in marks:
@@ -313,7 +305,7 @@ def main(argv: list[str] | None = None) -> None:
                 texts.get(ancestor, {}) if ancestor else {},
                 stamp_from(commit.author_date),
                 commit.author_name.decode("utf-8", "surrogateescape"),
-                parent_short(ancestor),
+                "since-" + old[:7],
                 inherited,
             )
             message = tree_message(commit.message, lists)

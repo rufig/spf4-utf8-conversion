@@ -185,8 +185,9 @@ def check_samples() -> bool:
         return cache[oid]
 
     try:
+        tip = git(SOURCE, "rev-parse", "master").decode().strip()
         rendered, _pairs = Engine(lists, read_blob).transform_tree(
-            entries, "2020/01/01 00:00:00", "Test", "after-0000000",
+            entries, "2020/01/01 00:00:00", "Test", "since-" + tip[:7],
         )
     except Stop as exc:
         return fail(f"tip transform stopped: {exc}")
