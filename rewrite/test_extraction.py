@@ -3,7 +3,7 @@
 The converted repository is left at /tmp/spf4-extraction.utf8 so its log
 can be compared with /tmp/spf4-extraction.orig. A second run leaves that
 target in place and only checks it. --force removes the target and converts
-it again. --verbose prints each git command before it runs, and the number of processed commits and blobs after every 500 commits.
+it again. --verbose prints each git command before it runs, and after every 500 commits prints a local timestamp and the number of processed commits, blobs, dropped commits, and files in the source tree.
 """
 
 import argparse

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import urllib.request
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -178,7 +179,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--verbose",
         action="store_true",
-        help="print each git command before it runs, and commits and blobs after every 500 commits",
+        help="print each git command before it runs, and a timestamped count of commits, blobs, dropped commits, and tree files after every 500 commits",
     )
     args = parser.parse_args(argv)
     verbose = args.verbose
@@ -217,11 +218,16 @@ def main(argv: list[str] | None = None) -> None:
         mark_to_oid[blob.id] = original
         seen_blobs += 1
 
-    def note_commit() -> None:
+    def note_commit(files: int) -> None:
         nonlocal seen_commits
         seen_commits += 1
         if verbose and seen_commits % 500 == 0:
-            print(f"commits {seen_commits} blobs {seen_blobs}", file=sys.stderr, flush=True)
+            stamp = datetime.now().astimezone().isoformat(sep=" ", timespec="seconds")
+            print(
+                f"{stamp} commits {seen_commits} blobs {seen_blobs} dropped {len(drops)} files {files}",
+                file=sys.stderr,
+                flush=True,
+            )
 
     def read_blob(oid: BlobId) -> BlobBytes:
         try:
@@ -353,7 +359,7 @@ def main(argv: list[str] | None = None) -> None:
             stale_at[old] = stale_paths(delta.source, parent_owner, parent_meta, seeds)
             drops[old] = ancestor or ""
             commit.file_changes = []
-            note_commit()
+            note_commit(len(delta.source))
             return
         meta_at[old] = delta.meta
         owner_at[old] = delta.owner
@@ -372,7 +378,7 @@ def main(argv: list[str] | None = None) -> None:
         commit.message = message
         commit.encoding = None
         save_meta(trees / old, delta.meta)
-        note_commit()
+        note_commit(len(delta.source))
 
     args = fr.FilteringOptions.parse_args([
         "--source", str(dest),

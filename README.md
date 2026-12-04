@@ -12,4 +12,4 @@ The rules are in [docs/requirements.md](docs/requirements.md). How the programs 
 python3 rewrite/rewrite_history.py
 ```
 
-`--force` removes an existing target and rewrites it. `--verbose` prints each git command, and prints the number of processed commits and blobs after every 500 commits.
+`--force` removes an existing target and rewrites it. `--verbose` prints each git command, and after every 500 commits prints a local timestamp and the number of processed commits, blobs, dropped commits, and files in the source tree.
