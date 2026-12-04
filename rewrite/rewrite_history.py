@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--verbose",
         action="store_true",
-        help="print each git command before it runs, and a timestamped count of commits, blobs, dropped commits, and tree files after every 500 commits",
+        help="print each git command before it runs, and a timestamped count of commits, dropped commits, tree files, and blobs after every 500 commits",
     )
     args = parser.parse_args(argv)
     verbose = args.verbose
@@ -224,7 +224,7 @@ def main(argv: list[str] | None = None) -> None:
         if verbose and seen_commits % 500 == 0:
             stamp = datetime.now().astimezone().isoformat(sep=" ", timespec="seconds")
             print(
-                f"{stamp} commits {seen_commits} blobs {seen_blobs} dropped {len(drops)} files {files}",
+                f"{stamp} commits {seen_commits} dropped {len(drops)} files {files} blobs {seen_blobs}",
                 file=sys.stderr,
                 flush=True,
             )
