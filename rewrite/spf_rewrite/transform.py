@@ -106,7 +106,7 @@ class Engine:
         kind, text = self.body(path, blob_id, data)
         if kind == "binary" or text is None:
             return data, mode, None
-        if "INCLUDE" in text or "REQUIRE" in text or 'S" ' in text:
+        if "\\" in text or "/" in text:
             text = rewrite_includes(text, self.lists)
         if "$Date$" in text or "$Revision$" in text or "$Id$" in text:
             # Parent text is keyed by the stored path. A rename finds none

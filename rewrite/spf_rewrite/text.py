@@ -37,6 +37,11 @@ CHAR_CODE = re.compile(br"\[CHAR\][ \t]+([\x80-\xff])(?=\s|$)")
 INCLUDE_S = re.compile(r'(S" )([^"]*)(")')
 INCLUDE_REQ = re.compile(r"(REQUIRE\s+\S+\s+)(\S+)")
 INCLUDE_INC = re.compile(r"(?<![\w-])(INCLUDE\s+)(\S+)")
+# A path written as its own word. The same word is the operand of INCLUDE,
+# REQUIRE, and S", so those three patterns are not needed.
+PATH_LEXEME = re.compile(
+    r"(?<![\w./\\:])((?:\.{1,2}[\\/])?~?[\w.+-]+(?:[\\/][\w.+~-]*)+|(?:\.{1,2}[\\/])[\w.+-]+)"
+)
 
 
 def _iconv(data: BlobBytes, source: Charset) -> FileText:
@@ -427,7 +432,7 @@ def _absolute_operand(token: IncludeOperand) -> bool:
 
 
 def rewrite_includes(text: FileText, lists: Lists | None = None) -> FileText:
-    """Spell a path in REQUIRE, INCLUDE, or any S\" string when it is one this rewrite stores."""
+    """Spell a path lexeme when it is one this rewrite stores."""
     chosen = lists or Lists()
 
     def sub_token(token: IncludeOperand) -> IncludeOperand:
@@ -451,9 +456,11 @@ def rewrite_includes(text: FileText, lists: Lists | None = None) -> FileText:
     def req_repl(match: re.Match[str]) -> str:
         return match.group(1) + sub_token(match.group(2))
 
-    text = INCLUDE_S.sub(s_repl, text)
-    text = INCLUDE_REQ.sub(req_repl, text)
-    text = INCLUDE_INC.sub(req_repl, text)
+    text = PATH_LEXEME.sub(lambda match: sub_token(match.group(1)), text)
+    # These three patterns are not needed. A path lexeme covers INCLUDE, REQUIRE, and S".
+    # text = INCLUDE_S.sub(s_repl, text)
+    # text = INCLUDE_REQ.sub(req_repl, text)
+    # text = INCLUDE_INC.sub(req_repl, text)
     return text
 
 
@@ -502,9 +509,7 @@ def decode_message(message: MessageText | MessageBytes) -> MessageText:
             raise Stop("commit message is neither UTF-8 nor Windows-1251") from exc
 
 
-_MESSAGE_PATH = re.compile(
-    r"(?<![\w./\\:])((?:\.{1,2}[\\/])?~?[\w.+-]+(?:[\\/][\w.+~-]*)+|(?:\.{1,2}[\\/])[\w.+-]+)"
-)
+_MESSAGE_PATH = PATH_LEXEME
 _BARE_FILE = re.compile(r"(?<![\w./\\])([A-Za-z0-9_+-]+\.[A-Za-z0-9]{1,4})(?![\w.])")
 _BARE_EXT = {
     "f", "fth", "4th", "txt", "doc", "htm", "html", "h", "err", "seq", "486", "rc", "xsl", "xml", "mdt",
