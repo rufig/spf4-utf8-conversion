@@ -355,6 +355,8 @@ def _finish_text(path: OrigPath, text: FileText, from_cp1251: bool) -> FileText:
             text += "\n"
     if path.lower().endswith("486asm.txt"):
         text = text.replace("COPYASM.486", "COPYASM.txt").replace("SUPPORT.486", "SUPPORT.txt")
+    if path.casefold() == "src/makefile":
+        text = re.sub(r"(?m)^(common-sources\s*:=.*?) \*\.F\b", r"\1", text)
     text = re.sub(r"(\.[\\/])description(?!\.txt)\b", r"\1description.txt", text)
     text = _declarations(path, text, from_cp1251)
     if text and not text.endswith("\n"):

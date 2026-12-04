@@ -160,7 +160,7 @@ A later commit that adds another `.exe` or `.dll` stops the run until that path 
 
 ### Extension case and all-caps names
 
-Lowercase the extension of every path, in every commit. When the basename is also all capitals, that is not the final name: `PSOCKET.F` becomes `psocket.f`.
+Lowercase the extension of every path, in every commit. When the basename is also all capitals, that is not the final name: `PSOCKET.F` becomes `psocket.f`. In `src/Makefile`, `common-sources` lists `*.f *.F`. The uppercase pattern matches nothing after this rewrite, so it is removed and the variable lists `*.f`.
 
 If every letter in the basename is uppercase, lowercase the basename too. Digits, hyphens, and underscores stay. `STR2.F` becomes `str2.f`, and `SPF-ASM.F` becomes `spf-asm.f`. A name that begins with `README` or `HACKING` keeps the characters before the extension as written, and only the extension is lowercased: `README.TXT` becomes `README.txt`, `README.EN.txt` stays `README.EN.txt`, and `HACKING.txt` stays `HACKING.txt`. `readme.txt` is already lowercase and stays. `AUTHOR` is written in that spelling, and only the extension is lowercased: `AUTHOR.TXT` and `devel/~mak/author.txt` both become `AUTHOR.txt`.
 
