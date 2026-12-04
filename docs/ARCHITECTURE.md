@@ -29,7 +29,7 @@ The path stage normalizes each added, changed, or removed source path: prefix mo
 
 Symlinks are copied unchanged. A binary classification is copied unchanged. Text is decoded, then declarations and line endings are applied, then include operands, then every bare `$Date$`, `$Revision$`, and `$Id$`. A keyword whose rewritten parent already has an expansion reuses that parent's first value. The parent text is keyed by the stored path. A rename finds none at the new path, so each bare keyword is expanded fresh and `$Id$` names the new path. An already expanded keyword stays.
 
-The commit message is decoded in the same call's follow-up. Paths named in the message are normalized with the same path rules. Author name, author email, author date, and committer date are left as they arrived.
+The commit message is decoded in the same call's follow-up. A path named in the message uses the same lookup as an include operand. A path that was stored is written with that spelling: `LIB\EXT\CASE.F` becomes `lib/ext/case.f`. A path that was never stored stays as written. Author name, author email, author date, and committer date are left as they arrived.
 
 ## Why the rewrite is a commit callback
 

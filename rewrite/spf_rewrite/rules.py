@@ -276,11 +276,8 @@ def read_ever_added(path: Path) -> list[NewPath]:
 
 
 def message_spelling(lists: Lists, path: OrigPath) -> NewPath | None:
-    """Stored spelling of a path named in a commit message. A stop leaves the path unwritten."""
-    try:
-        return stored_name(lists, forced_relocate(path))
-    except Stop:
-        return None
+    """Stored spelling of a path named in a commit message, or None when it was never added."""
+    return operand_lookup(lists, path)
 
 
 def prepare_paths(lists: Lists, entries: Entries) -> TreeItems:
