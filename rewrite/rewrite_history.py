@@ -178,10 +178,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--verbose",
         action="store_true",
-        help="print each git command before it runs",
+        help="print each git command before it runs, and commits and blobs after every 500 commits",
     )
     args = parser.parse_args(argv)
-    if args.verbose:
+    verbose = args.verbose
+    if verbose:
         enable_git_trace()
     dest = TARGET
     clone_for_rewrite(dest, force=args.force)
@@ -200,9 +201,12 @@ def main(argv: list[str] | None = None) -> None:
     lists.set_ever_added(ever_added)
     saved_blobs: dict[BlobId | int, BlobBytes] = {}
     mark_to_oid: dict[int, BlobId] = {}
+    seen_blobs = 0
+    seen_commits = 0
 
     def save_blob(blob: Any, _metadata: dict[str, Any]) -> None:
         # Blobs inserted for the rewritten text have no original id.
+        nonlocal seen_blobs
         original = blob.original_id
         if not original:
             return
@@ -211,6 +215,13 @@ def main(argv: list[str] | None = None) -> None:
         saved_blobs[original] = blob.data
         saved_blobs[blob.id] = blob.data
         mark_to_oid[blob.id] = original
+        seen_blobs += 1
+
+    def note_commit() -> None:
+        nonlocal seen_commits
+        seen_commits += 1
+        if verbose and seen_commits % 500 == 0:
+            print(f"commits {seen_commits} blobs {seen_blobs}", file=sys.stderr, flush=True)
 
     def read_blob(oid: BlobId) -> BlobBytes:
         try:
@@ -332,6 +343,7 @@ def main(argv: list[str] | None = None) -> None:
         if nparents < 2 and comparable == parent_comparable:
             drops[old] = ancestor or ""
             commit.file_changes = []
+            note_commit()
             return
         meta_at[old] = delta.meta
         owner_at[old] = delta.owner
@@ -350,6 +362,7 @@ def main(argv: list[str] | None = None) -> None:
         commit.message = message
         commit.encoding = None
         save_meta(trees / old, delta.meta)
+        note_commit()
 
     args = fr.FilteringOptions.parse_args([
         "--source", str(dest),
