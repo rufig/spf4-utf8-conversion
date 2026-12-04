@@ -1,7 +1,6 @@
 """Rewrite master of a fresh clone. The source repository is never modified.
 
-The rewritten clone defaults to /tmp/spf4-utf8. Scratch files default to
-/tmp/spf4-utf8.test. git-filter-repo writes to --target, so this script
+The rewritten clone defaults to /tmp/spf4-utf8. git-filter-repo writes to --target, so this script
 passes the fresh clone as both --source and --target, and refuses a target
 whose Git directory is this repository.
 """
@@ -65,7 +64,7 @@ from spf_rewrite.roles import (
 from spf_rewrite.rules import (
     Lists, Stop, collect_ever_added, ever_added_file, parse_added_log, write_ever_added,
 )
-from spf_rewrite.sourceguard import SOURCE, TARGET, TEST_DIR, enable_git_trace, refuse_write, target_maps
+from spf_rewrite.sourceguard import SOURCE, TARGET, enable_git_trace, refuse_write, target_maps
 from spf_rewrite.transform import Engine, content_id, stale_paths, stamp_from, tree_message
 
 ZERO: CommitId = "0" * 40
@@ -109,26 +108,6 @@ def clone_for_rewrite(dest: Path, force: bool = False) -> None:
         ancestor = git(dest, "merge-base", "--is-ancestor", oid, "master", check=False)
         if ancestor.returncode != 0:
             git(dest, "update-ref", "-d", ref.decode())
-
-
-def load_meta(path: Path) -> TreeMeta:
-    if not path.exists():
-        return {}
-    meta = {}
-    for line in path.read_text(encoding="utf-8", errors="surrogateescape").splitlines():
-        mode, sha, origin, name = line.split(" ", 3)
-        meta[name] = (mode, sha, origin)
-    return meta
-
-
-def save_meta(path: Path, meta: TreeMeta) -> None:
-    lines = [f"{mode} {sha} {origin} {name}" for name, (mode, sha, origin) in sorted(meta.items())]
-    path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
-
-
-def save_source(path: Path, source: SourceFiles) -> None:
-    lines = [f"{blob} {mode} {name}" for name, (blob, mode) in sorted(source.items())]
-    path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
 
 
 def resolve_drop(old: CommitId, drops: DropMap) -> DropTarget:
@@ -237,11 +216,7 @@ def main(argv: list[str] | None = None) -> None:
 
     engine = Engine(lists, read_blob=read_blob)
     maps = target_maps(dest)
-    trees = TEST_DIR / "trees"
     maps.mkdir(parents=True, exist_ok=True)
-    if trees.exists():
-        shutil.rmtree(trees)
-    trees.mkdir(parents=True, exist_ok=True)
     hash_by_mark = {}
     drops = {}
     marks = {}
@@ -346,7 +321,6 @@ def main(argv: list[str] | None = None) -> None:
             (maps / "rewrite-stop.txt").write_text(f"{old} {exc}\n", encoding="utf-8")
             raise SystemExit(f"stopped at {old}: {exc}") from exc
         source_at[old] = delta.source
-        save_source(trees / f"{old}.src", delta.source)
         comparable = {path: (mode, sha) for path, (mode, sha, _origin) in delta.meta.items()}
         parent_comparable = {path: (mode, sha) for path, (mode, sha, _origin) in parent_meta.items()}
         role = "root" if ancestor is None else "commit"
@@ -377,7 +351,6 @@ def main(argv: list[str] | None = None) -> None:
         commit.file_changes = changes
         commit.message = message
         commit.encoding = None
-        save_meta(trees / old, delta.meta)
         note_commit(len(delta.source))
 
     args = fr.FilteringOptions.parse_args([
@@ -404,7 +377,7 @@ def main(argv: list[str] | None = None) -> None:
         problems.append("a one-file commit read more than that file")
     if any(reads > planned for _role, reads, planned in read_stats):
         problems.append("a commit read a blob it did not transform")
-    (TEST_DIR / "blob-reads.txt").write_text(
+    (maps / "blob-reads.txt").write_text(
         "\n".join([
             f"root {root[0][0] if root else 0}",
             f"single {len(singles)}",

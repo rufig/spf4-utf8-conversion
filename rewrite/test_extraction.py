@@ -282,7 +282,7 @@ def check() -> list[str]:
 
     print(f"orig {ORIG} {orig_count} commits")
     print(f"utf8 {UTF8} {utf8_count} commits")
-    reads = Path(os.environ["SPF_TEST_DIR"]) / "blob-reads.txt"
+    reads = MAP.parent / "blob-reads.txt"
     if reads.exists():
         report = reads.read_text(encoding="utf-8")
         print(report.strip())
