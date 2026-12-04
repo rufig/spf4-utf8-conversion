@@ -403,6 +403,7 @@ def main(argv: list[str] | None = None) -> None:
             f"root {root[0][0] if root else 0}",
             f"single {len(singles)}",
             f"single_max {max(singles) if singles else 0}",
+            f"dropped {len(drops)}",
             *problems,
         ]) + "\n",
         encoding="utf-8",
@@ -414,6 +415,7 @@ def main(argv: list[str] | None = None) -> None:
         encoding="utf-8",
     )
     print(f"rewrote {dest}")
+    print(f"dropped {len(drops)}")
 
 
 if __name__ == "__main__":
