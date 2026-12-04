@@ -65,7 +65,7 @@ from spf_rewrite.rules import (
     Lists, Stop, collect_ever_added, ever_added_file, parse_added_log, write_ever_added,
 )
 from spf_rewrite.sourceguard import SOURCE, TARGET, TEST_DIR, enable_git_trace, refuse_write, target_maps
-from spf_rewrite.transform import Engine, content_id, stamp_from, tree_message
+from spf_rewrite.transform import Engine, content_id, stale_paths, stamp_from, tree_message
 
 ZERO: CommitId = "0" * 40
 
@@ -244,6 +244,7 @@ def main(argv: list[str] | None = None) -> None:
     source_at: dict[CommitId, SourceFiles] = {}
     owner_at: dict[CommitId, dict[NewPath, OrigPath]] = {}
     texts = {}
+    stale_at: dict[CommitId, set[OrigPath]] = {}
     read_stats: list[tuple[str, int, int]] = []
 
     def ancestor_of(metadata: dict[str, Any]) -> tuple[DropTarget | None, int]:
@@ -320,15 +321,19 @@ def main(argv: list[str] | None = None) -> None:
             ancestor, nparents = ancestor_of(metadata)
             immediate = source_parent(metadata)
             parent_meta = meta_at.get(ancestor, {}) if ancestor else {}
+            parent_owner = owner_at.get(ancestor, {}) if ancestor else {}
+            inherited = stale_at.get(immediate, set()) if immediate and immediate != ancestor else set()
+            changes = file_delta(commit)
             delta = engine.apply_delta(
-                file_delta(commit),
+                changes,
                 source_at.get(immediate, {}) if immediate else {},
                 parent_meta,
-                owner_at.get(ancestor, {}) if ancestor else {},
+                parent_owner,
                 texts.get(ancestor, {}) if ancestor else {},
                 stamp_from(commit.author_date),
                 commit.author_name.decode("utf-8", "surrogateescape"),
                 parent_short(ancestor),
+                inherited,
             )
             message = tree_message(commit.message, lists)
         except Stop as exc:
@@ -341,6 +346,11 @@ def main(argv: list[str] | None = None) -> None:
         role = "root" if ancestor is None else "commit"
         read_stats.append((role, len(engine.blob_reads), len(engine.planned_sources)))
         if nparents < 2 and comparable == parent_comparable:
+            seeds = set(inherited)
+            for kind, path, _blob, _mode in changes:
+                if kind != "D":
+                    seeds.add(path)
+            stale_at[old] = stale_paths(delta.source, parent_owner, parent_meta, seeds)
             drops[old] = ancestor or ""
             commit.file_changes = []
             note_commit()

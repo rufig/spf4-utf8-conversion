@@ -25,6 +25,28 @@ def content_id(data: BlobBytes) -> ContentId:
     return hashlib.sha1(data).hexdigest()
 
 
+def stale_paths(source: SourceFiles, owner: dict[NewPath, OrigPath], meta: TreeMeta, seeds: set[OrigPath]) -> set[OrigPath]:
+    """Source paths in seeds whose blob differs from the origin on the kept ancestor."""
+    if not seeds:
+        return set()
+    owned: dict[OrigPath, list[NewPath]] = {}
+    for stored, who in owner.items():
+        if who in seeds:
+            owned.setdefault(who, []).append(stored)
+    found: set[OrigPath] = set()
+    for path in seeds:
+        item = source.get(path)
+        if item is None:
+            continue
+        blob = item[0]
+        for stored in owned.get(path, ()):
+            record = meta.get(stored)
+            if record and record[2] and record[2] != blob:
+                found.add(path)
+                break
+    return found
+
+
 class Delta:
     """One commit's carried tree and the file_changes to emit."""
 
@@ -115,8 +137,12 @@ class Engine:
             text = expand_rcs(text, path, when, author, parent_short, previous)
         return text.encode("utf-8"), mode, text
 
-    def apply_delta(self, changes: list[tuple[str, OrigPath, BlobId | None, Mode | None]], parent_source: SourceFiles, parent_meta: TreeMeta, parent_owner: dict[NewPath, OrigPath], parent_texts: ParentFiles, when: StampRcs, author: AuthorName, parent_short: ShortHash) -> Delta:
-        """Normalize and decode the commit delta. Untouched target files stay carried."""
+    def apply_delta(self, changes: list[tuple[str, OrigPath, BlobId | None, Mode | None]], parent_source: SourceFiles, parent_meta: TreeMeta, parent_owner: dict[NewPath, OrigPath], parent_texts: ParentFiles, when: StampRcs, author: AuthorName, parent_short: ShortHash, stale: set[OrigPath] | None = None) -> Delta:
+        """Normalize and decode the commit delta. Untouched target files stay carried.
+
+        stale is the source paths a dropped parent changed without changing the
+        rewritten ancestor. Only those paths are compared again.
+        """
         self.blob_reads = set()
         self.planned_sources: set[OrigPath] = set()
         source = dict(parent_source)
@@ -133,16 +159,13 @@ class Engine:
                 continue
             modified.append((path, blob, mode, path not in parent_source))
             source[path] = (blob, mode)
-        for path, (blob, mode) in source.items():
-            if any(item[0] == path for item in modified):
-                continue
-            for stored, who in parent_owner.items():
-                if who != path or stored not in parent_meta:
+        if stale:
+            already = {item[0] for item in modified}
+            for path in stale_paths(source, parent_owner, parent_meta, set(stale)):
+                if path in already:
                     continue
-                origin_blob = parent_meta[stored][2]
-                if origin_blob and origin_blob != blob:
-                    modified.append((path, blob, mode, False))
-                    break
+                blob, mode = source[path]
+                modified.append((path, blob, mode, False))
         origin_paths = set(source)
         meta = dict(parent_meta)
         owner = dict(parent_owner)
