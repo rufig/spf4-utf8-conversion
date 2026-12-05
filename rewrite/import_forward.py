@@ -4,6 +4,7 @@ The source repository is never modified. Each imported commit is the whole
 transformed tree, written with git commit-tree.
 """
 
+import argparse
 import os
 import subprocess
 import sys
@@ -19,7 +20,7 @@ from spf_rewrite.roles import (
     MessageBytes, Mode, NewPath, OrigPath, TreeId, TreeMeta,
 )
 from spf_rewrite.rules import Lists, Stop, ever_added_file, read_ever_added
-from spf_rewrite.sourceguard import SOURCE, TARGET, git_read, refuse_write, target_maps
+from spf_rewrite.sourceguard import SOURCE, TARGET, enable_git_trace, git_read, refuse_write, target_maps
 from spf_rewrite.transform import Delta, Engine, stamp_from, tree_message
 
 ZERO: CommitId = "0" * 40
@@ -216,7 +217,16 @@ def import_commit(engine: Engine, mirror: Path, commit: CommitId, mapping: Commi
     return new
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Import source commits newer than the mapped mirror tip.")
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print each git command before it runs",
+    )
+    args = parser.parse_args(argv)
+    if args.verbose:
+        enable_git_trace()
     mirror = TARGET
     map_path = Path(os.environ.get("SPF_COMMIT_MAP", target_maps(mirror) / "commit-map"))
     refuse_write(mirror)
