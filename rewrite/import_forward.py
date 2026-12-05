@@ -175,6 +175,20 @@ class MirrorTexts(dict[NewPath, str]):
         return text or default
 
 
+def advance_master(mirror: Path, new: CommitId) -> None:
+    """Move master to the imported commit and fast-forward a master checkout.
+
+    commit-tree writes the commit without touching the index. When master is
+    checked out, read-tree -m -u brings the index and work tree forward from
+    the previous tip, so files this commit changed are no longer the old blobs.
+    """
+    checked_out = git(mirror, "symbolic-ref", "-q", "HEAD", check=False)
+    if checked_out.returncode == 0 and checked_out.stdout.strip() == b"refs/heads/master":
+        old = git(mirror, "rev-parse", "HEAD").stdout.strip().decode("ascii")
+        git(mirror, "read-tree", "-m", "-u", old, new)
+    git(mirror, "update-ref", "refs/heads/master", new)
+
+
 def write_delta(mirror: Path, ancestor: CommitId | None, delta: Delta) -> TreeId:
     """Copy the mirror parent, then apply this commit's rendered files and deletions."""
     index = tempfile.NamedTemporaryFile(prefix="spf-index-", delete=False)
@@ -292,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
         except Stop as exc:
             (target_maps(mirror) / "import-stop.txt").write_text(f"{commit} {exc}\n", encoding="utf-8")
             raise SystemExit(f"stopped at {commit}: {exc}") from exc
-        git(mirror, "update-ref", "refs/heads/master", new)
+        advance_master(mirror, new)
         done += 1
         print(f"imported {commit} -> {new}")
         if limit and done >= limit:
