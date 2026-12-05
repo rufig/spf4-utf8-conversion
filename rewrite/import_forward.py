@@ -62,6 +62,28 @@ def load_map(path: Path) -> CommitMap:
     return mapping
 
 
+def source_for_mirror(mapping: CommitMap, mirror_commit: CommitId) -> CommitId | None:
+    """Source id for a mirror commit. Later map lines replace an earlier alias.
+
+    The mirror tip is not required to be the last line. Dropped source commits
+    share the mirror id of the kept ancestor, and the last of those lines is
+    the cursor.
+    """
+    found = None
+    for old, new in mapping.items():
+        if new == mirror_commit:
+            found = old
+    return found
+
+
+def on_source_master(commit: CommitId) -> bool:
+    proc = subprocess.run(
+        git_read(SOURCE, "merge-base", "--is-ancestor", commit, "master"),
+        capture_output=True,
+    )
+    return proc.returncode == 0
+
+
 def ls_tree(repo: Path, commit: CommitId) -> Entries:
     text = subprocess.check_output(["git", "-C", str(repo), "ls-tree", "-r", "-z", commit])
     entries = {}
@@ -234,10 +256,14 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("the rewritten clone and commit map are required")
     mapping = load_map(map_path)
     head = git(mirror, "rev-parse", "master").stdout.strip().decode("ascii")
-    reverse = {new: old for old, new in mapping.items() if new != ZERO}
-    if head not in reverse:
+    cursor = source_for_mirror(mapping, head)
+    if cursor is None:
         raise SystemExit("mirror master is not a commit in the map")
-    cursor = reverse[head]
+    if not on_source_master(cursor):
+        raise SystemExit(
+            f"source commit {cursor} mapped from mirror master is not on source master; "
+            "the source repository was rewritten and diverges from the mirror"
+        )
     pending = source_git("rev-list", "--reverse", f"{cursor}..master").splitlines()
     if not pending:
         print("no commits to import")
