@@ -14,9 +14,14 @@ TEST_DIR = Path(os.environ.get("SPF_TEST_DIR", "/tmp/spf4-utf8.test"))
 
 
 def target_maps(dest: Path | str | None = None) -> Path:
-    """Commit maps for one rewritten clone, in a sibling directory."""
+    """Commit maps for one rewritten clone, in a sibling directory.
+
+    Anchor the clone path first. The string "." plus the ".maps" suffix is
+    "..maps", so a dest of "." or "./" would miss the sibling of the cwd.
+    """
     root = Path(dest) if dest is not None else TARGET
-    return Path(str(root) + ".maps")
+    root = Path(os.path.abspath(root))
+    return root.parent / (root.name + ".maps")
 
 READ_ONLY_GIT = {
     "cat-file", "ls-tree", "rev-list", "rev-parse", "log", "show",
