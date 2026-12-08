@@ -11,6 +11,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import zipfile
 from datetime import datetime
@@ -86,16 +87,38 @@ def absolute_git_dir(path: Path) -> Path:
     return Path(proc.stdout.strip()).resolve()
 
 
+def remove_git_dir(dest: Path) -> None:
+    git_dir = dest / ".git"
+    if git_dir.is_symlink() or git_dir.is_file():
+        git_dir.unlink()
+    elif git_dir.is_dir():
+        shutil.rmtree(git_dir)
+
+
+def clone_master(dest: Path) -> None:
+    """Clone master into dest. A non-empty dest keeps its files; only .git is replaced."""
+    command = [
+        "git", "clone", "--no-local", "--branch", "master", "--single-branch",
+        str(SOURCE),
+    ]
+    if not dest.exists() or not any(dest.iterdir()):
+        subprocess.run([*command, str(dest)], check=True)
+        return
+    staging = Path(tempfile.mkdtemp(prefix=f".{dest.name}.clone.", dir=dest.parent))
+    try:
+        subprocess.run([*command, str(staging)], check=True)
+        shutil.move(str(staging / ".git"), str(dest / ".git"))
+    finally:
+        shutil.rmtree(staging)
+
+
 def clone_for_rewrite(dest: Path, force: bool = False) -> None:
     refuse_write(dest)
     if dest.exists():
         if not force:
             raise SystemExit(f"refusing to reuse {dest}; remove it or pass --force")
-        shutil.rmtree(dest)
-    subprocess.run(
-        ["git", "clone", "--no-local", "--branch", "master", "--single-branch", str(SOURCE), str(dest)],
-        check=True,
-    )
+        remove_git_dir(dest)
+    clone_master(dest)
     if absolute_git_dir(dest) == absolute_git_dir(ROOT):
         raise SystemExit(f"refusing to rewrite {ROOT}")
     heads = git(dest, "for-each-ref", "--format=%(refname)", "refs/heads").stdout.splitlines()
@@ -153,7 +176,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="remove the target repository if it exists, then rewrite it again",
+        help="remove the target's .git directory if the target exists, then rewrite it again",
     )
     parser.add_argument(
         "--verbose",
