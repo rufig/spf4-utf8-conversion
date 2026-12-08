@@ -74,6 +74,9 @@ R10_PATHS = (
     r"regex:(?i)^tools/doc/parts/html_header_1$",
     r"regex:(?i)^devel/~ygrek/lib/neilbawd/toolbelt\.f$",
     r"regex:(?i)^devel/~ygrek/lib/fun/kkv\.f$",
+    r"regex:(?i)^lib/envir\.spf$",
+    r"regex:(?i)^src/win/spf_win_envir\.f$",
+    r"regex:(?i)^src/spf_envir\.f$",
 )
 
 

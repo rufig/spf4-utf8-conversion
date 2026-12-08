@@ -143,6 +143,8 @@ def check() -> list[str]:
         "lib/asm/486asm.txt",
         "lib/SPF.ERR",
         "lib/SPF.eng.ERR",
+        "lib/envir.spf",
+        "src/win/spf_win_envir.f",
         "tools/debian/README.Debian",
         "docs/HACKING.txt",
         "src/spf_module.f",
@@ -288,8 +290,8 @@ def check() -> list[str]:
         print(report.strip())
         if "root commit did not read" in report or "no one-file" in report or "read more than" in report:
             fail("blob-body reads did not follow the commit delta")
-        if utf8_count != 239 or orig_count != 258:
-            fail(f"expected 258 commits to become 239, got {orig_count} -> {utf8_count}")
+        if utf8_count != 261 or orig_count != 280:
+            fail(f"expected 280 commits to become 261, got {orig_count} -> {utf8_count}")
     return problems
 
 
