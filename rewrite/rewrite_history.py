@@ -14,7 +14,7 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -87,16 +87,8 @@ def absolute_git_dir(path: Path) -> Path:
     return Path(proc.stdout.strip()).resolve()
 
 
-def remove_git_dir(dest: Path) -> None:
-    git_dir = dest / ".git"
-    if git_dir.is_symlink() or git_dir.is_file():
-        git_dir.unlink()
-    elif git_dir.is_dir():
-        shutil.rmtree(git_dir)
-
-
 def clone_master(dest: Path) -> None:
-    """Clone master into dest. A non-empty dest keeps its files; only .git is replaced."""
+    """Clone master into dest. A non-empty dest keeps its files; only .git is added."""
     command = [
         "git", "clone", "--no-local", "--branch", "master", "--single-branch",
         str(SOURCE),
@@ -112,25 +104,92 @@ def clone_master(dest: Path) -> None:
         shutil.rmtree(staging)
 
 
-def clone_for_rewrite(dest: Path, force: bool = False) -> None:
-    refuse_write(dest)
-    if dest.exists():
-        if not force:
-            raise SystemExit(f"refusing to reuse {dest}; remove it or pass --force")
-        remove_git_dir(dest)
-    clone_master(dest)
+def refuse_this_repo(dest: Path) -> None:
     if absolute_git_dir(dest) == absolute_git_dir(ROOT):
         raise SystemExit(f"refusing to rewrite {ROOT}")
+
+
+def backup_name(dest: Path, tip: str) -> str:
+    """``backup.YYYY-MM-DD.hhhhhhh`` from the tip's UTC committer date."""
+    stamp = int(git(dest, "log", "-1", "--format=%ct", tip).stdout.decode().strip())
+    date = datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y-%m-%d")
+    return f"backup.{date}.{tip[:7]}"
+
+
+def park_master(dest: Path) -> str:
+    """Rename master to a backup branch and leave HEAD on that branch."""
+    tip = git(dest, "rev-parse", "master").stdout.decode().strip()
+    name = backup_name(dest, tip)
+    existing = git(dest, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}", check=False)
+    if existing.returncode == 0:
+        raise SystemExit(f"backup branch {name} already exists")
+    git(dest, "branch", "-m", "master", name)
+    print(f"saved master as {name}")
+    return name
+
+
+def fetch_source_master(dest: Path) -> None:
+    """Point master at source master. Source tags that are fetched are pruned later."""
+    git(dest, "fetch", "--no-tags", str(SOURCE), "+refs/heads/master:refs/heads/master")
+    has_tags = subprocess.run(
+        ["git", "-C", str(SOURCE), "for-each-ref", "--format=%(refname)", "refs/tags"],
+        check=True, capture_output=True,
+    )
+    if has_tags.stdout.strip():
+        git(dest, "fetch", str(SOURCE), "+refs/tags/*:refs/tags/*")
+    git(dest, "symbolic-ref", "HEAD", "refs/heads/master")
+
+
+def clear_filter_repo_continuation(dest: Path) -> None:
+    """A new rewrite must not continue the previous filter-repo metadata."""
+    marker = absolute_git_dir(dest) / "filter-repo" / "already_ran"
+    if marker.is_file():
+        marker.unlink()
+
+
+def prune_refs(dest: Path) -> None:
     heads = git(dest, "for-each-ref", "--format=%(refname)", "refs/heads").stdout.splitlines()
     for ref in heads:
-        if ref != b"refs/heads/master":
-            git(dest, "update-ref", "-d", ref.decode())
+        name = ref.decode()
+        if name == "refs/heads/master" or name.startswith("refs/heads/backup."):
+            continue
+        git(dest, "update-ref", "-d", name)
     tags = git(dest, "for-each-ref", "--format=%(objectname) %(refname)", "refs/tags").stdout.splitlines()
     for line in tags:
         oid, ref = line.split(b" ", 1)
         ancestor = git(dest, "merge-base", "--is-ancestor", oid, "master", check=False)
         if ancestor.returncode != 0:
             git(dest, "update-ref", "-d", ref.decode())
+
+
+def refs_to_rewrite(dest: Path) -> list[str]:
+    """Refs git-filter-repo may move. Backup branches stay at their current commits."""
+    refs = ["refs/heads/master"]
+    tags = git(dest, "for-each-ref", "--format=%(refname)", "refs/tags").stdout.splitlines()
+    refs.extend(ref.decode() for ref in tags)
+    return refs
+
+
+def clone_for_rewrite(dest: Path, force: bool = False) -> list[str]:
+    """Prepare dest. Return refs to pass to git-filter-repo, or none for its default."""
+    refuse_write(dest)
+    limit: list[str] = []
+    if (dest / ".git").exists():
+        if not force:
+            raise SystemExit(f"refusing to reuse {dest}; remove it or pass --force")
+        refuse_this_repo(dest)
+        park_master(dest)
+        fetch_source_master(dest)
+        clear_filter_repo_continuation(dest)
+        prune_refs(dest)
+        limit = refs_to_rewrite(dest)
+    else:
+        if dest.exists() and not force:
+            raise SystemExit(f"refusing to reuse {dest}; remove it or pass --force")
+        clone_master(dest)
+        refuse_this_repo(dest)
+        prune_refs(dest)
+    return limit
 
 
 def resolve_drop(old: CommitId, drops: DropMap) -> DropTarget:
@@ -176,7 +235,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="remove the target's .git directory if the target exists, then rewrite it again",
+        help="if the target has .git, rename master to backup.YYYY-MM-DD.hhhhhhh and rewrite a new master in that repository",
     )
     parser.add_argument(
         "--verbose",
@@ -188,7 +247,7 @@ def main(argv: list[str] | None = None) -> None:
     if verbose:
         enable_git_trace()
     dest = TARGET
-    clone_for_rewrite(dest, force=args.force)
+    limit_refs = clone_for_rewrite(dest, force=args.force)
     lists = Lists()
     tip = subprocess.check_output(
         ["git", "-C", str(dest), "ls-tree", "-r", "--name-only", "master"],
@@ -368,14 +427,19 @@ def main(argv: list[str] | None = None) -> None:
         commit.encoding = None
         note_commit(len(delta.source))
 
-    args = fr.FilteringOptions.parse_args([
+    filter_argv = [
         "--source", str(dest),
         "--target", str(dest),
         "--force",
         "--quiet",
         "--prune-empty=always",
         "--preserve-commit-hashes",
-    ])
+    ]
+    if limit_refs:
+        # --refs keeps backup.* where it is. git-filter-repo --force then
+        # writes the rewritten master into this repository.
+        filter_argv.extend(["--refs", *limit_refs])
+    args = fr.FilteringOptions.parse_args(filter_argv)
     filt = fr.RepoFilter(args, blob_callback=save_blob, commit_callback=callback)
     holder["filter"] = filt
     filt.run()

@@ -2,8 +2,9 @@
 
 The converted repository is left at /tmp/spf4-extraction.utf8 so its log
 can be compared with /tmp/spf4-extraction.orig. A second run leaves that
-target in place and only checks it. --force removes the target's .git
-directory and converts it again, leaving other files in place. --verbose prints each git command before it runs, and after every 500 commits prints a local timestamp and the number of processed commits, dropped commits, files in the source tree, and blobs.
+target in place and only checks it. --force, when the target already has
+.git, renames master to backup.YYYY-MM-DD.hhhhhhh and rewrites a new master
+in that repository, leaving other files in place. --verbose prints each git command before it runs, and after every 500 commits prints a local timestamp and the number of processed commits, dropped commits, files in the source tree, and blobs.
 """
 
 import argparse

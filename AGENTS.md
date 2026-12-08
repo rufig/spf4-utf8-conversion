@@ -15,7 +15,7 @@ python3 rewrite/check_fixtures.py
 python3 rewrite/import_forward.py
 ```
 
-`rewrite/test_extraction.py` converts `/tmp/spf4-extraction.orig/` into `/tmp/spf4-extraction.utf8/` and checks the result. A later run leaves that target in place and only checks it. `--force` removes the target's `.git` directory and converts it again, leaving other files in place. `--verbose` prints each git command before it runs, and after every 500 commits prints a local timestamp and the number of processed commits, dropped commits, files in the source tree, and blobs. `rewrite_history.py` accepts the same two options.
+`rewrite/test_extraction.py` converts `/tmp/spf4-extraction.orig/` into `/tmp/spf4-extraction.utf8/` and checks the result. A later run leaves that target in place and only checks it. `--force`, when the target already has `.git`, renames `master` to `backup.YYYY-MM-DD.hhhhhhh` and rewrites a new `master` in that repository, leaving other files in place. `--verbose` prints each git command before it runs, and after every 500 commits prints a local timestamp and the number of processed commits, dropped commits, files in the source tree, and blobs. `rewrite_history.py` accepts the same two options.
 
 ```
 python3 rewrite/test_extraction.py --force
