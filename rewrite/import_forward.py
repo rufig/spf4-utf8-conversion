@@ -84,6 +84,19 @@ def on_source_master(commit: CommitId) -> bool:
     return proc.returncode == 0
 
 
+def require_clean(mirror: Path) -> None:
+    """Stop when the index or work tree differs from the checked-out commit.
+
+    Untracked files are left in place. No option overrides this stop.
+    """
+    for args in (("diff", "--cached", "--quiet"), ("diff", "--quiet")):
+        proc = git(mirror, *args, check=False)
+        if proc.returncode == 1:
+            raise SystemExit("mirror work tree or index is dirty")
+        if proc.returncode != 0:
+            raise SystemExit(proc.stderr.decode("utf-8", "replace"))
+
+
 def ls_tree(repo: Path, commit: CommitId) -> Entries:
     text = subprocess.check_output(["git", "-C", str(repo), "ls-tree", "-r", "-z", commit])
     entries = {}
@@ -268,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     refuse_write(mirror)
     if not mirror.exists() or not map_path.exists():
         raise SystemExit("the rewritten clone and commit map are required")
+    require_clean(mirror)
     mapping = load_map(map_path)
     head = git(mirror, "rev-parse", "master").stdout.strip().decode("ascii")
     cursor = source_for_mirror(mapping, head)

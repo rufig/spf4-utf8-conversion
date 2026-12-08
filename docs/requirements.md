@@ -252,6 +252,7 @@ The fields are:
 A script imports commits that appear on the source after the rewrite.
 
 - It stores a map from source commit id to mirror commit id. The map is the cursor. The cursor is the source commit mapped to the mirror `master` tip, which need not be the last line of the map. If that source commit is not on source `master`, the import stops: the source was rewritten and diverges from the mirror.
+- If the mirror index or work tree has uncommitted changes to tracked files, the import stops. This holds for every option.
 - For each new source commit, it applies R2–R7 to that commit's contents and message, and creates the corresponding commit on the mirror with the rewritten parent.
 - It copies both author date and committer date from the source commit. `git am --committer-date-is-author-date` does not survive `git am --continue`, so `git am` of a whole patch series is not the mechanism.
 - The patch is not decoded as one charset. Headers, messages, already-UTF-8 files, and Windows-1251 files occur in the same patch stream.
