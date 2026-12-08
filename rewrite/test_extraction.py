@@ -143,7 +143,7 @@ def check() -> list[str]:
         "lib/asm/486asm.txt",
         "lib/SPF.ERR",
         "lib/SPF.eng.ERR",
-        "lib/envir.spf",
+        "lib/ENVIR.SPF",
         "src/win/spf_win_envir.f",
         "tools/debian/README.Debian",
         "docs/HACKING.txt",
